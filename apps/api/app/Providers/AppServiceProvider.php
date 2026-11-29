@@ -17,6 +17,10 @@ use App\Models\Plan;
 use App\Policies\PlanPolicy;
 use App\Models\WorkspaceSubscription;
 use App\Policies\WorkspaceSubscriptionPolicy;
+use App\Models\BillingInvoice;
+use App\Policies\BillingInvoicePolicy;
+use App\Models\BillingRenewalOrder;
+use App\Policies\BillingRenewalOrderPolicy;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -41,7 +45,11 @@ class AppServiceProvider extends ServiceProvider
             WorkspaceSubscription::class,
             WorkspaceSubscriptionPolicy::class,
             BillingSslcommerzFulfillment::class,
-            BillingSslcommerzFulfillmentPolicy::class
+            BillingSslcommerzFulfillmentPolicy::class,
+            BillingInvoice::class,
+            BillingInvoicePolicy::class,
+            BillingRenewalOrder::class,
+            BillingRenewalOrderPolicy::class
         );
         foreach (PlatformPermission::cases() as $permission) {
             Gate::define(

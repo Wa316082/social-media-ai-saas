@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCheckoutController;
+use App\Http\Controllers\Api\V1\Billing\SslCommerzRenewalCheckoutController;
+use App\Http\Controllers\Api\V1\Billing\WorkspaceBillingHistoryController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -20,8 +22,13 @@ Route::prefix('v1')->group(function () {
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show']);
 
         // SslCommerz Checkout Route
-        Route::post('/workspaces/{workspacePublicId}/billing/sslcommerz/checkout', SslCommerzCheckoutController::class)
-            ->middleware('throttle:10,1');
+        Route::prefix('/workspaces/{workspacePublicId}/billing')->middleware('throttle:10,1')->group(function () {
+            Route::post('/sslcommerz/checkout', SslCommerzCheckoutController::class);
+            Route::post('/renewals/checkout', SslCommerzRenewalCheckoutController::class);
+            Route::get('/history', [WorkspaceBillingHistoryController::class, 'index']);
+            Route::get('/receipts/{invoiceNumber}', [WorkspaceBillingHistoryController::class, 'receipt']);
+        });
+
     });
 
     // SslCommerz Callback Routes

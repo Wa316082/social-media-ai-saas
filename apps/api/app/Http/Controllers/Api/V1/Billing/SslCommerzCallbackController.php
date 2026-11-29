@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Billing;
 
-use App\Domain\Billing\SslCommerz\Services\SslCommerzSubscriptionActivationService;
+use App\Domain\Billing\SslCommerz\Services\SslCommerzPaymentFinalizer;
 use App\Domain\Billing\SslCommerz\Services\SslCommerzVerificationService;
 use App\Http\Controllers\Controller;
 use App\Models\BillingSslcommerzPayment;
@@ -20,12 +20,12 @@ class SslCommerzCallbackController extends Controller
     public function ipn(
         Request $request,
         SslCommerzVerificationService $verification,
-        SslCommerzSubscriptionActivationService $activation
+        SslCommerzPaymentFinalizer $finalizer
     ): Response {
         try {
             $result = $verification->process($request->all(), 'ipn');
             if (in_array($result, ['verified', 'duplicate'], true)) {
-                $this->activateForTransaction($request, $activation);
+                $this->activateForTransaction($request, $finalizer);
             }
 
             return response(
@@ -75,7 +75,7 @@ class SslCommerzCallbackController extends Controller
 
     private function activateForTransaction(
         Request $request,
-        SslCommerzSubscriptionActivationService $activation
+        SslCommerzPaymentFinalizer  $activation
     ): string {
         $tranId = $request->input('tran_id');
         if (!is_string($tranId) || $tranId === '') {
