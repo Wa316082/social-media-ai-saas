@@ -1,0 +1,17 @@
+
+@'
+**/node_modules/
+**/vendor/
+**/.next/
+**/.expo/
+**/dist/
+**/build/
+
+**/.env
+**/.env.*
+!**/.env.example
+
+**/storage/logs/*.log
+.DS_Store
+Thumbs.db
+'@ | Set-Content .gitignore
