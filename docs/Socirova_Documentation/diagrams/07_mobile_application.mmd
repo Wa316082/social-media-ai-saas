@@ -1,0 +1,26 @@
+flowchart TD
+  launch["React Native app<br/>PLANNED"]
+  auth["Login / token refresh<br/>Laravel API"]
+  workspace["Choose workspace;<br/>workspace role"]
+  home["Home: schedule, posts,<br/>credit balance"]
+  compose["Compose / request AI<br/>PLANNED"]
+  calendar["Content calendar;<br/>approval queue"]
+  manage["Billing view / checkout<br/>secure browser redirect"]
+  push["Push notifications for<br/>failed posts / approvals"]
+  api["Laravel API + Sanctum<br/>shared business rules"]
+  launch --> auth
+  auth --> workspace
+  workspace --> home
+  home --> compose
+  home --> calendar
+  home --> manage
+  home --> push
+  auth -->|authenticated| api
+  compose --> api
+  calendar --> api
+  manage --> api
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class launch,auth,workspace,home,compose,calendar,manage,push planned;
+  class api secure;

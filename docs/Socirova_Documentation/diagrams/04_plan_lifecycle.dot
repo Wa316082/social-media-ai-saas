@@ -1,0 +1,34 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+create [label="Create draft plan
+PlanCatalogService", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+feat [label="Configure entitlements
+(draft only)", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+price [label="Create / activate BDT
+or other price versions", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+validate [label="Publishable?
+price + required features", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+error [label="Stay draft; show
+validation errors", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+public [label="Active + Public
+listed in catalog", shape=box, fillcolor="#DAFCE7", color="#137A49", fontcolor="#14273B"];
+hidden [label="Active + Hidden
+not sold to new users", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+archive [label="Archived
+terminal state", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+history [label="Keep price versions,
+features and history", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+create -> feat [];
+feat -> price [];
+price -> validate [label="publish"];
+validate -> error [label="no"];
+validate -> public [label="yes"];
+public -> hidden [label="hide"];
+hidden -> public [label="republish"];
+create -> archive [label="archive"];
+public -> archive [label="archive"];
+hidden -> archive [label="archive"];
+archive -> history [label="preserve"];
+}

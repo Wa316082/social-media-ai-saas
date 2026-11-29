@@ -1,0 +1,27 @@
+flowchart TD
+  create["Create draft plan<br/>PlanCatalogService"]
+  feat["Configure entitlements<br/>(draft only)"]
+  price["Create / activate BDT<br/>or other price versions"]
+  validate{"Publishable?<br/>price + required features"}
+  error["Stay draft; show<br/>validation errors"]
+  public["Active + Public<br/>listed in catalog"]
+  hidden["Active + Hidden<br/>not sold to new users"]
+  archive["Archived<br/>terminal state"]
+  history["Keep price versions,<br/>features and history"]
+  create --> feat
+  feat --> price
+  price -->|publish| validate
+  validate -->|no| error
+  validate -->|yes| public
+  public -->|hide| hidden
+  hidden -->|republish| public
+  create -->|archive| archive
+  public -->|archive| archive
+  hidden -->|archive| archive
+  archive -->|preserve| history
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class create built;
+  class feat,price,hidden secure;
+  class public secure;

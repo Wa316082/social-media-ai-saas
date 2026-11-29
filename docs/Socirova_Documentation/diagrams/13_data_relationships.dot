@@ -1,0 +1,35 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+users [label="users", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+ws [label="workspaces", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+member [label="workspace_members", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+staff [label="platform_staff / invitations
+& staff audit logs", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+plan [label="plans", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+prices [label="plan_prices", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+feature [label="plan_entitlements", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+sub [label="workspace_subscriptions", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+ent [label="workspace_subscription_entitlements", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+payment [label="billing_sslcommerz_payments", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+callback [label="billing_sslcommerz_callbacks", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+fulfill [label="billing_sslcommerz_fulfillments", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+settings [label="platform_settings /
+platform_setting_audits", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+users -> ws [label="owner"];
+users -> member [label="user_id"];
+ws -> member [label="workspace_id"];
+users -> staff [label="user_id"];
+plan -> prices [label="plan_id"];
+plan -> feature [label="plan_id"];
+ws -> sub [label="workspace_id"];
+plan -> sub [label="plan_id"];
+prices -> sub [label="price_id"];
+sub -> ent [label="subscription_id"];
+ws -> payment [label="workspace_id"];
+prices -> payment [label="price_id"];
+payment -> callback [label="payment_id"];
+payment -> fulfill [label="unique payment_id"];
+fulfill -> sub [label="created subscription"];
+}

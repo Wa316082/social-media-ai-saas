@@ -1,0 +1,32 @@
+flowchart TD
+  users["users"]
+  ws["workspaces"]
+  member["workspace_members"]
+  staff["platform_staff / invitations<br/>& staff audit logs"]
+  plan["plans"]
+  prices["plan_prices"]
+  feature["plan_entitlements"]
+  sub["workspace_subscriptions"]
+  ent["workspace_subscription_entitlements"]
+  payment["billing_sslcommerz_payments"]
+  callback["billing_sslcommerz_callbacks"]
+  fulfill["billing_sslcommerz_fulfillments"]
+  settings["platform_settings /<br/>platform_setting_audits"]
+  users -->|owner| ws
+  users -->|user_id| member
+  ws -->|workspace_id| member
+  users -->|user_id| staff
+  plan -->|plan_id| prices
+  plan -->|plan_id| feature
+  ws -->|workspace_id| sub
+  plan -->|plan_id| sub
+  prices -->|price_id| sub
+  sub -->|subscription_id| ent
+  ws -->|workspace_id| payment
+  prices -->|price_id| payment
+  payment -->|payment_id| callback
+  payment -->|unique payment_id| fulfill
+  fulfill -->|created subscription| sub
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;

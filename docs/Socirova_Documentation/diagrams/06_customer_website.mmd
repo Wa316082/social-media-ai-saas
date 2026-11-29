@@ -1,0 +1,27 @@
+flowchart TD
+  landing["Public site / Pricing<br/>Next.js PLANNED"]
+  register["Register / login<br/>Sanctum integration PLANNED"]
+  ws["Create or select<br/>workspace"]
+  plan["Compare plans & limits<br/>read published catalog"]
+  trial["Trial eligibility & start<br/>backend service BUILT; UI planned"]
+  checkout["Owner selects BDT price<br/>& starts checkout<br/>BACKEND BUILT"]
+  access["Subscription & allowance<br/>read APIs PLANNED"]
+  connect["Connect social accounts<br/>OAuth PLANNED"]
+  content["Compose / AI / Calendar<br/>PLANNED"]
+  analytics["Analytics / billing history<br/>PLANNED"]
+  landing --> register
+  register --> ws
+  ws --> plan
+  plan -->|eligible trial| trial
+  plan -->|buy| checkout
+  trial --> access
+  checkout -->|after verified payment| access
+  access --> connect
+  connect --> content
+  content --> analytics
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class landing built;
+  class register,ws,plan,access,connect,content,analytics planned;
+  class trial,checkout secure;

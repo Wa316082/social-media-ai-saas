@@ -1,0 +1,20 @@
+flowchart TD
+  prompt["Customer chooses brand,<br/>platform, topic & prompt"]
+  auth["Workspace permission,<br/>plan entitlement and quota"]
+  queue["Create AI job + reserve<br/>credits atomically"]
+  worker["Python AI worker calls<br/>configured provider"]
+  draft["Save generated text /<br/>images as content draft"]
+  review["Human edit / approval<br/>(if required)"]
+  schedule["Schedule per platform +<br/>timezone"]
+  ledger["Write usage + cost ledger;<br/>refund credits on failure"]
+  prompt --> auth
+  auth -->|allowed| queue
+  queue --> worker
+  worker -->|success| draft
+  worker -->|usage outcome| ledger
+  draft --> review
+  review -->|approved| schedule
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class prompt,auth,queue,worker,draft,review,schedule,ledger planned;

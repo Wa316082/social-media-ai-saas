@@ -1,0 +1,27 @@
+flowchart TD
+  frontend["Web / mobile billing UI<br/>PLANNED"]
+  post["POST authenticated<br/>workspace checkout route"]
+  member{"Owner + workspace active?"}
+  reject["403 / 422; no charge"]
+  price["Server loads price;<br/>active public plan; BDT"]
+  attempt["Create payment attempt<br/>amount_minor + tran_id"]
+  gateway["SSLCOMMERZ createSession<br/>SANDBOX"]
+  url{"Receive allowed HTTPS<br/>hosted checkout URL"}
+  return["Redirect customer<br/>to provider page"]
+  fail["Record session_failed"]
+  frontend --> post
+  post --> member
+  member -->|no| reject
+  member -->|yes| price
+  price -->|valid| attempt
+  price -->|invalid| reject
+  attempt --> gateway
+  gateway --> url
+  url -->|valid| return
+  url -->|invalid| fail
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class return built;
+  class frontend planned;
+  class post,price secure;

@@ -1,0 +1,36 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+landing [label="Public site / Pricing
+Next.js PLANNED", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+register [label="Register / login
+Sanctum integration PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+ws [label="Create or select
+workspace", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+plan [label="Compare plans & limits
+read published catalog", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+trial [label="Trial eligibility & start
+backend service BUILT; UI planned", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+checkout [label="Owner selects BDT price
+& starts checkout
+BACKEND BUILT", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+access [label="Subscription & allowance
+read APIs PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+connect [label="Connect social accounts
+OAuth PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+content [label="Compose / AI / Calendar
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+analytics [label="Analytics / billing history
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+landing -> register [];
+register -> ws [];
+ws -> plan [];
+plan -> trial [label="eligible trial"];
+plan -> checkout [label="buy"];
+trial -> access [];
+checkout -> access [label="after verified payment"];
+access -> connect [];
+connect -> content [];
+content -> analytics [];
+}

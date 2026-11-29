@@ -1,0 +1,42 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+callback [label="SSLCOMMERZ IPN /
+success callback", shape=box, fillcolor="#FFF1D6", color="#A16207", fontcolor="#14273B"];
+verify [label="Validation API call
+compare tran_id / val_id /
+amount / BDT / risk", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+ok [label="Verified, low-risk?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+deny [label="Rejected / risky
+NO paid access", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+store [label="Persist verified payment +
+callback evidence", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+lock [label="Lock workspace & payment;
+inspect fulfillment ledger", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+duplicate [label="Existing fulfillment?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+noagain [label="Return already applied/held
+NO duplicate grant", shape=box, fillcolor="#DAFCE7", color="#137A49", fontcolor="#14273B"];
+eligible [label="Active workspace, valid price,
+no existing paid term?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+held [label="Held fulfillment for
+manual review", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+apply [label="Create active subscription +
+entitlement snapshot", shape=box, fillcolor="#DAFCE7", color="#137A49", fontcolor="#14273B"];
+ledger [label="Unique fulfillment payment_id
+status=applied", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+reconcile [label="Recovery Artisan command
+for verified unfulfilled", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+callback -> verify [];
+verify -> ok [];
+ok -> deny [label="no"];
+ok -> store [label="yes"];
+store -> lock [];
+lock -> duplicate [];
+duplicate -> noagain [label="yes"];
+duplicate -> eligible [label="no"];
+eligible -> held [label="no"];
+eligible -> apply [label="yes"];
+apply -> ledger [];
+reconcile -> lock [label="recovery"];
+}

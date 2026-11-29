@@ -1,0 +1,28 @@
+flowchart TD
+  open["Authorized staff opens<br/>Business Settings"]
+  access{"View Settings permission?"}
+  deny["403 / read blocked"]
+  form["General / Billing / AI /<br/>Social / Notices / Security"]
+  save{"Manage Settings permission?"}
+  readonly["Read only"]
+  validate["UpdatePlatformSettingsData<br/>field validation"]
+  tx["PlatformSettingsService<br/>row lock + transaction"]
+  diff{"Actual values changed?"}
+  audit["Write section audit row +<br/>invalidate cache"]
+  none["No new audit row<br/>for no-op save"]
+  open --> access
+  access -->|no| deny
+  access -->|yes| form
+  form -->|save| save
+  save -->|no| readonly
+  save -->|yes| validate
+  validate -->|valid| tx
+  tx --> diff
+  diff -->|yes| audit
+  diff -->|no| none
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class open,form built;
+  class validate,tx secure;
+  class none secure;

@@ -1,0 +1,25 @@
+flowchart TD
+  oauth["Customer connects provider<br/>via official OAuth"]
+  token["Encrypt credentials +<br/>store account metadata"]
+  calendar["Approved scheduled post<br/>with timezone"]
+  job["Queue scheduler selects<br/>due posts"]
+  claim["Idempotency + lock<br/>prevent duplicate publishing"]
+  api["Provider API publish call<br/>with media"]
+  result{"Publish succeeded?"}
+  ok["Store external post ID,<br/>status and analytics job"]
+  retry["Retry with backoff /<br/>alert on final failure"]
+  metrics["Fetch analytics and build<br/>customer/admin reports"]
+  oauth --> token
+  token --> calendar
+  calendar --> job
+  job --> claim
+  claim --> api
+  api --> result
+  result -->|yes| ok
+  result -->|no| retry
+  ok --> metrics
+  retry -->|retry policy| job
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class oauth,token,calendar,job,claim,api,ok,retry,metrics planned;

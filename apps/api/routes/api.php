@@ -1,6 +1,7 @@
-
 <?php
 
+use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
+use App\Http\Controllers\Api\V1\Billing\SslCommerzCheckoutController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -17,8 +18,17 @@ Route::prefix('v1')->group(function () {
         });
         Route::get('/workspaces', [WorkspaceController::class, 'index']);
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show']);
+
+        // SslCommerz Checkout Route
+        Route::post('/workspaces/{workspacePublicId}/billing/sslcommerz/checkout', SslCommerzCheckoutController::class)
+            ->middleware('throttle:10,1');
     });
 
-
-
+    // SslCommerz Callback Routes
+    Route::prefix('billing/sslcommerz')->middleware('throttle:120,1')->group(function () {
+        Route::post('/ipn', [SslCommerzCallbackController::class, 'ipn']);
+        Route::match(['get', 'post'], '/success', [SslCommerzCallbackController::class, 'success']);
+        Route::match(['get', 'post'], '/fail', [SslCommerzCallbackController::class, 'fail']);
+        Route::match(['get', 'post'], '/cancel', [SslCommerzCallbackController::class, 'cancel']);
+    });
 });

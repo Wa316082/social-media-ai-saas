@@ -1,0 +1,35 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+owner [label="Authorized onboarding flow
+UI/API PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+elig [label="Trial eligibility
+workspace active, no history", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+reject [label="Deny trial", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+create [label="startTrial()
+locks workspace", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+snap [label="Create trial subscription
+copy entitlements", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+use [label="Workspace feature request
+via future APIs", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+current [label="Latest subscription active
+& within period?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+deny [label="Access denied", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+allow [label="Configured feature enabled?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+grant [label="Return allowance
+enabled + limit", shape=box, fillcolor="#DAFCE7", color="#137A49", fontcolor="#14273B"];
+meter [label="Remaining usage calculation
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+owner -> elig [];
+elig -> reject [label="no"];
+elig -> create [label="yes"];
+create -> snap [];
+snap -> use [];
+use -> current [];
+current -> deny [label="no"];
+current -> allow [label="yes"];
+allow -> deny [label="no"];
+allow -> grant [label="yes"];
+grant -> meter [label="planned", style=dashed];
+}

@@ -1,0 +1,25 @@
+flowchart TD
+  start["Super Admin opens<br/>Admin Staff"]
+  invite["Set email, role,<br/>module permissions"]
+  svc["PlatformStaffManagementService<br/>creates user + staff + invite"]
+  mail["Signed, expiring invite<br/>email (log locally)"]
+  link["Staff opens signed link<br/>and sets own password"]
+  verify{"Token valid + unexpired?"}
+  invalid["Reject / resend invite"]
+  active["Verify email and<br/>activate staff account"]
+  login["Filament login →<br/>canAccessPanel + Gates"]
+  susp["Permissions changed /<br/>suspended → revoke"]
+  start --> invite
+  invite --> svc
+  svc --> mail
+  mail --> link
+  link --> verify
+  verify -->|no| invalid
+  verify -->|yes| active
+  active --> login
+  susp -->|re-check each request| login
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class start,invite,link built;
+  class svc,mail,active,login secure;

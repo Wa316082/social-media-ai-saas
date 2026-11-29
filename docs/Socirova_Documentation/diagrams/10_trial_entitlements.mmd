@@ -1,0 +1,29 @@
+flowchart TD
+  owner["Authorized onboarding flow<br/>UI/API PLANNED"]
+  elig{"Trial eligibility<br/>workspace active, no history"}
+  reject["Deny trial"]
+  create["startTrial()<br/>locks workspace"]
+  snap["Create trial subscription<br/>copy entitlements"]
+  use["Workspace feature request<br/>via future APIs"]
+  current{"Latest subscription active<br/>& within period?"}
+  deny["Access denied"]
+  allow{"Configured feature enabled?"}
+  grant["Return allowance<br/>enabled + limit"]
+  meter["Remaining usage calculation<br/>PLANNED"]
+  owner --> elig
+  elig -->|no| reject
+  elig -->|yes| create
+  create --> snap
+  snap --> use
+  use --> current
+  current -->|no| deny
+  current -->|yes| allow
+  allow -->|no| deny
+  allow -->|yes| grant
+  grant -->|planned| meter
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class owner,use,meter planned;
+  class create secure;
+  class grant secure;

@@ -1,0 +1,32 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+start [label="Super Admin opens
+Admin Staff", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+invite [label="Set email, role,
+module permissions", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+svc [label="PlatformStaffManagementService
+creates user + staff + invite", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+mail [label="Signed, expiring invite
+email (log locally)", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+link [label="Staff opens signed link
+and sets own password", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+verify [label="Token valid + unexpired?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+invalid [label="Reject / resend invite", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+active [label="Verify email and
+activate staff account", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+login [label="Filament login →
+canAccessPanel + Gates", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+susp [label="Permissions changed /
+suspended → revoke", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+start -> invite [];
+invite -> svc [];
+svc -> mail [];
+mail -> link [];
+link -> verify [];
+verify -> invalid [label="no"];
+verify -> active [label="yes"];
+active -> login [];
+susp -> login [label="re-check each request"];
+}

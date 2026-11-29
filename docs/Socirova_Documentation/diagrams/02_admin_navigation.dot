@@ -1,0 +1,33 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+login [label="Admin login
+/admin/login", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+staff [label="Verified & active
+platform staff?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+deny [label="Deny admin access", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+permissions [label="Evaluate role preset +
+per-user permissions", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+dashboard [label="Admin dashboard
+BUILT foundation", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+plans [label="Plans: create, prices,
+limits, publish / archive", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+team [label="Staff: invite, edit access,
+suspend; audit", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+settings [label="Business Settings
+6 tabs + audit", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+payments [label="Workspace subscriptions
+& fulfillments: read only", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+next [label="Customers / reporting /
+invoices: PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+login -> staff [];
+staff -> deny [label="no"];
+staff -> permissions [label="yes"];
+permissions -> dashboard [];
+dashboard -> plans [label="manage plans"];
+dashboard -> team [label="manage staff"];
+dashboard -> settings [label="view/manage settings"];
+dashboard -> payments [label="view subscriptions"];
+dashboard -> next [label="future", style=dashed];
+}

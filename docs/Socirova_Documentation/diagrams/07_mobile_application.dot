@@ -1,0 +1,34 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+launch [label="React Native app
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+auth [label="Login / token refresh
+Laravel API", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+workspace [label="Choose workspace;
+workspace role", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+home [label="Home: schedule, posts,
+credit balance", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+compose [label="Compose / request AI
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+calendar [label="Content calendar;
+approval queue", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+manage [label="Billing view / checkout
+secure browser redirect", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+push [label="Push notifications for
+failed posts / approvals", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+api [label="Laravel API + Sanctum
+shared business rules", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+launch -> auth [];
+auth -> workspace [];
+workspace -> home [];
+home -> compose [];
+home -> calendar [];
+home -> manage [];
+home -> push [];
+auth -> api [label="authenticated"];
+compose -> api [];
+calendar -> api [];
+manage -> api [];
+}

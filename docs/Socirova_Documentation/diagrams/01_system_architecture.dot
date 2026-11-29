@@ -1,0 +1,48 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+admin [label="Filament 5 Admin
+BUILT", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+web [label="Next.js Customer Web
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+mobile [label="React Native App
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+api [label="Laravel 13 API / Services
+BUILT foundation", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+auth [label="Sanctum + RBAC +
+Workspace isolation
+BUILT", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+billing [label="Plans + Subscriptions +
+SSLCOMMERZ verified activation
+BUILT sandbox foundation", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+setting [label="Business Settings +
+Audit / Staff
+BUILT", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+db [label="MySQL 8.4
+BUILT", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+gateway [label="SSLCOMMERZ hosted checkout
+SANDBOX", shape=box, fillcolor="#FFF1D6", color="#A16207", fontcolor="#14273B"];
+queue [label="Redis + Laravel queues
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+ai [label="Python AI worker / LLM
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+social [label="Social platform APIs
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+storage [label="File / media storage
+PLANNED for content", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+admin -> api [label="internal"];
+web -> api [label="HTTPS API"];
+mobile -> api [label="HTTPS API"];
+api -> auth [];
+api -> billing [];
+api -> setting [];
+auth -> db [];
+billing -> db [];
+setting -> db [];
+billing -> gateway [label="session / validation"];
+api -> queue [label="planned", style=dashed];
+queue -> ai [label="planned", style=dashed];
+queue -> social [label="planned", style=dashed];
+ai -> storage [label="planned", style=dashed];
+}

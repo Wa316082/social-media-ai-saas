@@ -1,0 +1,32 @@
+digraph G {
+graph [bgcolor="transparent", pad="0.22", ranksep="0.60", nodesep="0.34", splines="spline", fontname="DejaVu Sans", label="", fontsize=14];
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=11, penwidth=1.5, margin="0.17,0.12"];
+edge [fontname="DejaVu Sans", fontsize=8, color="#7C8DA0", arrowsize=0.65, penwidth=1.2];
+frontend [label="Web / mobile billing UI
+PLANNED", shape=box, fillcolor="#F5F5F5", color="#6B7280", fontcolor="#14273B"];
+post [label="POST authenticated
+workspace checkout route", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+member [label="Owner + workspace active?", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+reject [label="403 / 422; no charge", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+price [label="Server loads price;
+active public plan; BDT", shape=box, fillcolor="#DEF5ED", color="#047857", fontcolor="#14273B"];
+attempt [label="Create payment attempt
+amount_minor + tran_id", shape=box, fillcolor="#EAE7FF", color="#6D28D9", fontcolor="#14273B"];
+gateway [label="SSLCOMMERZ createSession
+SANDBOX", shape=box, fillcolor="#FFF1D6", color="#A16207", fontcolor="#14273B"];
+url [label="Receive allowed HTTPS
+hosted checkout URL", shape=diamond, fillcolor="#FFF3CE", color="#92400E", fontcolor="#14273B"];
+return [label="Redirect customer
+to provider page", shape=box, fillcolor="#E3F0FF", color="#1D4ED8", fontcolor="#14273B"];
+fail [label="Record session_failed", shape=box, fillcolor="#FDE7EA", color="#B42318", fontcolor="#14273B"];
+frontend -> post [];
+post -> member [];
+member -> reject [label="no"];
+member -> price [label="yes"];
+price -> attempt [label="valid"];
+price -> reject [label="invalid"];
+attempt -> gateway [];
+gateway -> url [];
+url -> return [label="valid"];
+url -> fail [label="invalid"];
+}

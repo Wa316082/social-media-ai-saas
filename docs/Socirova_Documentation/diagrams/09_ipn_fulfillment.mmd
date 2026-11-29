@@ -1,0 +1,31 @@
+flowchart TD
+  callback["SSLCOMMERZ IPN /<br/>success callback"]
+  verify["Validation API call<br/>compare tran_id / val_id /<br/>amount / BDT / risk"]
+  ok{"Verified, low-risk?"}
+  deny["Rejected / risky<br/>NO paid access"]
+  store["Persist verified payment +<br/>callback evidence"]
+  lock["Lock workspace & payment;<br/>inspect fulfillment ledger"]
+  duplicate{"Existing fulfillment?"}
+  noagain["Return already applied/held<br/>NO duplicate grant"]
+  eligible{"Active workspace, valid price,<br/>no existing paid term?"}
+  held["Held fulfillment for<br/>manual review"]
+  apply["Create active subscription +<br/>entitlement snapshot"]
+  ledger["Unique fulfillment payment_id<br/>status=applied"]
+  reconcile["Recovery Artisan command<br/>for verified unfulfilled"]
+  callback --> verify
+  verify --> ok
+  ok -->|no| deny
+  ok -->|yes| store
+  store --> lock
+  lock --> duplicate
+  duplicate -->|yes| noagain
+  duplicate -->|no| eligible
+  eligible -->|no| held
+  eligible -->|yes| apply
+  apply --> ledger
+  reconcile -->|recovery| lock
+  classDef built fill:#E3F0FF,stroke:#1D4ED8,color:#1F2937;
+  classDef planned fill:#F3F4F6,stroke:#6B7280,color:#374151,stroke-dasharray: 4 2;
+  classDef secure fill:#DEF5ED,stroke:#047857,color:#1F2937;
+  class verify,lock,reconcile secure;
+  class noagain,apply secure;
