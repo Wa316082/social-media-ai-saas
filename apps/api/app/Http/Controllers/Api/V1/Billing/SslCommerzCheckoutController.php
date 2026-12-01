@@ -6,6 +6,7 @@ use App\Domain\Billing\SslCommerz\Services\SslCommerzCheckoutService;
 use App\Http\Controllers\Controller;
 use App\Models\PlanPrice;
 use App\Models\Workspace;
+use App\Support\TestPayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -39,10 +40,19 @@ class SslCommerzCheckoutController extends Controller
         $price = PlanPrice::query()->findOrFail((int) $data['plan_price_id']);
         $payment = $service->begin($workspace, $request->user(), $price, $data);
 
-        return response()->json([
+        // The web app never decides test mode itself: the server announces
+        // it here. In test mode checkout_url is null and the client must
+        // offer the test-pay card at test_pay_url instead of redirecting.
+        $response = [
             'transaction_id' => $payment->tran_id,
             'checkout_url' => $payment->gateway_url,
             'status' => $payment->status,
-        ], 201);
+            'test_mode' => TestPayments::enabled(),
+        ];
+        if (TestPayments::enabled()) {
+            $response['test_pay_url'] = '/workspaces/' . $workspacePublicId . '/billing/test-pay';
+        }
+
+        return response()->json($response, 201);
     }
 }

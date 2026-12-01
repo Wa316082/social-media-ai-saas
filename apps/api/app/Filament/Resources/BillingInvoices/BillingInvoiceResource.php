@@ -34,6 +34,11 @@ final class BillingInvoiceResource extends Resource
                 fn (int $state, BillingInvoice $record): string =>
                     $record->currency . ' ' . number_format($state / 100, 2)
             ),
+            // Dev-only test payments (Module 8): no real money moved.
+            TextColumn::make('payment.is_test')->label('Test')
+                ->badge()
+                ->formatStateUsing(fn ($state): string => $state ? 'TEST' : 'REAL')
+                ->color(fn ($state): string => $state ? 'warning' : 'gray'),
             TextColumn::make('paid_at')->label('Paid At')->dateTime()->sortable(),
         ])->recordActions([ViewAction::make()])->defaultSort('paid_at', 'desc');
     }
@@ -58,6 +63,10 @@ final class BillingInvoiceResource extends Resource
                     TextEntry::make('period_ends_at')->dateTime(),
                     TextEntry::make('paid_at')->dateTime(),
                     TextEntry::make('payment.tran_id')->label('Gateway Transaction')->copyable(),
+                    TextEntry::make('payment.is_test')->label('Test payment')
+                        ->badge()
+                        ->formatStateUsing(fn ($state): string => $state ? 'TEST — no real money' : 'Real gateway payment')
+                        ->color(fn ($state): string => $state ? 'warning' : 'gray'),
                 ])->columns(2),
         ]);
     }

@@ -11,7 +11,7 @@ class BillingSslcommerzPayment extends Model
     protected $table = 'billing_sslcommerz_payments';
     protected $fillable = [
         'tran_id', 'workspace_id', 'plan_price_id', 'initiated_by',
-        'status', 'amount_minor', 'currency', 'provider_session_key',
+        'status', 'is_test', 'amount_minor', 'currency', 'provider_session_key',
         'gateway_url', 'validation_id', 'bank_transaction_id',
         'risk_level', 'verified_at',
     ];
@@ -21,6 +21,7 @@ class BillingSslcommerzPayment extends Model
         return [
             'amount_minor' => 'integer',
             'risk_level' => 'integer',
+            'is_test' => 'boolean',
             'verified_at' => 'datetime',
         ];
     }

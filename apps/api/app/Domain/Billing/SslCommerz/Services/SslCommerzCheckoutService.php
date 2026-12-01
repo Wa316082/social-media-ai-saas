@@ -11,6 +11,7 @@ use App\Models\PlanPrice;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
+use App\Support\TestPayments;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -86,9 +87,25 @@ final class SslCommerzCheckoutService
             'plan_price_id' => $price->getKey(),
             'initiated_by' => $actor->getKey(),
             'status' => 'pending',
+            'is_test' => TestPayments::enabled(),
             'amount_minor' => $price->amount_minor,
             'currency' => 'BDT',
         ]);
+
+        if (TestPayments::enabled()) {
+            // Dev-only test mode (Module 8): there is no gateway session
+            // without SSLCOMMERZ credentials, so skip createSession
+            // entirely. The payment is ready for the test-pay endpoint,
+            // which runs the real fulfillment chain. All validation above
+            // (owner, workspace, plan, price, amount) still applies.
+            $payment->forceFill([
+                'status' => 'redirect_ready',
+                'gateway_url' => null,
+                'provider_session_key' => null,
+            ])->save();
+
+            return $payment->refresh();
+        }
 
         $payload = [
             'total_amount' => self::minorToDecimal($payment->amount_minor),

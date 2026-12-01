@@ -248,6 +248,11 @@ function StatusContent() {
       {tranId && (
         <p>
           Transaction: <strong>{tranId}</strong>
+          {matchingPayment?.is_test ? (
+            <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-extrabold text-plum-dark">
+              TEST — no real money was charged
+            </span>
+          ) : null}
         </p>
       )}
       <WorkspacePicker
@@ -370,7 +375,14 @@ function StatusContent() {
                 <td>{p.transaction_id}</td>
                 <td>{p.plan_name ?? "—"}</td>
                 <td>{formatMoney(p.amount_minor, p.currency)}</td>
-                <td>{p.status}</td>
+                <td>
+                  {p.status}
+                  {p.is_test ? (
+                    <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-extrabold text-plum-dark">
+                      TEST
+                    </span>
+                  ) : null}
+                </td>
                 <td>{p.fulfillment_status}</td>
                 <td>{formatDate(p.created_at)}</td>
               </tr>
