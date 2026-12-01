@@ -56,6 +56,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Customer Web Application URL
+    |--------------------------------------------------------------------------
+    |
+    | Base URL of the Next.js customer app (apps/web). Used only to redirect
+    | a customer's browser after the SSLCOMMERZ hosted checkout back to the
+    | billing status page. It is never used for payment verification.
+    |
+    */
+
+    'web_url' => env('WEB_APP_URL', 'http://localhost:3000'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Billing\PublicPlanCatalogController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCheckoutController;
@@ -17,6 +19,12 @@ use App\Http\Controllers\Api\V1\HealthController;
 Route::prefix('v1')->group(function () {
 
     Route::get('/health', HealthController::class);
+
+    // Customer auth (4.7.5): register issues no token — sign in here after.
+    Route::middleware('throttle:5,1')->group(function () {
+        Route::post('/auth/register', RegisterController::class);
+        Route::post('/auth/login', LoginController::class);
+    });
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/user', function (Request $request) {

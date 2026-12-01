@@ -24,7 +24,8 @@ class RegisterController extends Controller
             ),
         ]);
 
-        Registered::dispatch($user);
+        // Registered has no dispatch() helper in this Laravel version.
+        event(new Registered($user));
 
         return ApiResponse::success(
             [
