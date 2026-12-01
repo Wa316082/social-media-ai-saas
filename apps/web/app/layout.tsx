@@ -1,11 +1,32 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import "./globals.css";
-import { LogoutButton } from "@/lib/auth";
+import SiteHeader from "@/components/SiteHeader";
+import SiteFooter from "@/components/SiteFooter";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Socirova — Billing",
-  description: "Socirova customer billing portal",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Socirova — Create. Schedule. Grow.",
+    template: "%s | Socirova",
+  },
+  description:
+    "Socirova is an AI-powered social media management platform for creators, small businesses, brands, teams, and agencies. Create, schedule, and grow — all in one place.",
+  openGraph: {
+    title: "Socirova — Create. Schedule. Grow.",
+    description:
+      "AI-powered social media management for creators, small businesses, brands, teams, and agencies.",
+    type: "website",
+    siteName: "Socirova",
+    url: SITE_URL,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Socirova — Create. Schedule. Grow.",
+    description:
+      "AI-powered social media management for creators, small businesses, brands, teams, and agencies.",
+  },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({
@@ -14,21 +35,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <header className="site-header">
-          <Link href="/" className="brand">
-            Socirova
-          </Link>
-          <nav>
-            <Link href="/app/billing/plans">Plans</Link>
-            <Link href="/login">Log in</Link>
-            <LogoutButton />
-          </nav>
-        </header>
+        <SiteHeader />
         <main className="container">{children}</main>
-        <footer className="site-footer">
-          Customer billing portal — payments are verified server-side by the
-          API before any subscription is granted.
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );
