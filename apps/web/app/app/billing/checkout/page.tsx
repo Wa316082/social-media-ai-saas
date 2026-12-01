@@ -114,15 +114,15 @@ function CheckoutContent() {
     }
   }
 
-  if (!token) return <p>Checking your login…</p>;
-  if (wsLoading) return <p>Loading…</p>;
-  if (wsError) return <p className="error">{wsError}</p>;
+  if (!token) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Checking your login…</p>;
+  if (wsLoading) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Loading…</p>;
+  if (wsError) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
 
   if (!planPriceIdParam || !Number.isInteger(planPriceId)) {
     return (
       <>
-        <h1>Checkout</h1>
-        <p className="error">No plan price was selected.</p>
+        <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
+        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">No plan price was selected.</p>
         <p>
           <Link href="/app/billing/plans">Choose a plan first</Link>.
         </p>
@@ -133,8 +133,8 @@ function CheckoutContent() {
   if (workspaces.length === 0) {
     return (
       <>
-        <h1>Checkout</h1>
-        <p className="error">
+        <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
+        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
           No workspace found — create one in the admin panel first.
         </p>
         <p>
@@ -145,8 +145,8 @@ function CheckoutContent() {
   }
 
   return (
-    <>
-      <h1>Checkout</h1>
+    <section className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
       {planName && (
         <p>
           {planName}
@@ -154,31 +154,31 @@ function CheckoutContent() {
         </p>
       )}
       {redirecting && (
-        <p className="success">
+        <p className="rounded-2xl bg-mint/70 px-4 py-3 text-sm font-bold text-plum-dark">
           Checkout started (transaction {redirecting}). Redirecting you to the
           SSLCOMMERZ payment page…
         </p>
       )}
-      <form onSubmit={onSubmit} className="card">
+      <form onSubmit={onSubmit} className="mt-6 space-y-5 rounded-[24px] bg-white p-7 shadow-sm [&_input]:mt-1.5 [&_input]:w-full [&_input]:rounded-2xl [&_input]:border [&_input]:border-purple/30 [&_input]:bg-white [&_input]:px-4 [&_input]:py-3 [&_input]:text-sm [&_input]:font-medium [&_input]:text-plum [&_input]:outline-none [&_input]:focus:border-purple [&_input]:focus:ring-2 [&_input]:focus:ring-lavender">
         <WorkspacePicker
           workspaces={workspaces}
           selectedId={selectedId}
           onChange={setSelectedId}
         />
-        {selected && <p className="muted">Paying for workspace: {selected.name}</p>}
+        {selected && <p className="text-sm font-medium text-plum-mid">Paying for workspace: {selected.name}</p>}
         {error && (
-          <p className="error" role="alert">
+          <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700" role="alert">
             {error}
           </p>
         )}
         {fieldErrors.length > 0 && (
-          <ul className="error">
+          <ul className="list-disc space-y-1 rounded-2xl bg-red-50 px-4 py-3 pl-8 text-sm font-medium text-red-700">
             {fieldErrors.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
         )}
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>Name</span>
           <input
             required
@@ -188,7 +188,7 @@ function CheckoutContent() {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>Email</span>
           <input
             type="email"
@@ -199,7 +199,7 @@ function CheckoutContent() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>Phone</span>
           <input
             type="tel"
@@ -210,7 +210,7 @@ function CheckoutContent() {
             onChange={(e) => setPhone(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>Address</span>
           <input
             required
@@ -220,7 +220,7 @@ function CheckoutContent() {
             onChange={(e) => setAddress(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>City</span>
           <input
             required
@@ -230,7 +230,7 @@ function CheckoutContent() {
             onChange={(e) => setCity(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>Postcode</span>
           <input
             required
@@ -240,7 +240,7 @@ function CheckoutContent() {
             onChange={(e) => setPostcode(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label className="block text-sm font-bold text-plum-dark">
           <span>Country</span>
           <input
             required
@@ -250,16 +250,16 @@ function CheckoutContent() {
             onChange={(e) => setCountry(e.target.value)}
           />
         </label>
-        <button type="submit" className="button" disabled={busy || !!redirecting}>
+        <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-full bg-plum-dark px-5 py-2.5 text-sm font-bold text-white transition hover:bg-plum disabled:opacity-50 w-full" disabled={busy || !!redirecting}>
           {busy ? "Starting checkout…" : "Pay with SSLCOMMERZ"}
         </button>
       </form>
-      <p className="muted">
+      <p className="text-sm font-medium text-plum-mid">
         You will be taken to the SSLCOMMERZ hosted payment page. Your
         subscription is only activated after the API verifies the payment
         server-side.
       </p>
-    </>
+    </section>
   );
 }
 

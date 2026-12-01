@@ -63,12 +63,13 @@ export function WorkspacePicker({
 }) {
   if (workspaces.length === 0) return null;
   return (
-    <label className="field">
+    <label className="block text-sm font-bold text-plum-dark">
       <span>Workspace</span>
       <select
         value={selectedId}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
+        className="mt-1.5 w-full rounded-2xl border border-purple/30 bg-white px-4 py-3 text-sm font-medium text-plum outline-none focus:border-purple focus:ring-2 focus:ring-lavender"
       >
         {workspaces.map((w) => (
           <option key={w.id} value={w.id}>
