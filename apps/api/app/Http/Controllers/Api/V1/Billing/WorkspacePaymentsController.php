@@ -35,6 +35,7 @@ final class WorkspacePaymentsController extends Controller
                     fn (BillingSslcommerzPayment $row): array => [
                         'transaction_id' => $row->tran_id,
                         'status' => $row->status,
+                        'is_test' => (bool) $row->is_test,
                         'plan_name' => $row->price?->plan?->name,
                         'currency' => $row->currency,
                         'amount_minor' => $row->amount_minor,

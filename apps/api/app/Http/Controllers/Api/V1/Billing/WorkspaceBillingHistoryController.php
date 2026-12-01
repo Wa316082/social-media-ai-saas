@@ -20,7 +20,7 @@ final class WorkspaceBillingHistoryController extends Controller
             ->where('workspace_id', $workspace->getKey())->latest('id')->first();
         $payments = BillingSslcommerzPayment::query()
             ->where('workspace_id', $workspace->getKey())->latest('id')->paginate(15);
-        $invoices = BillingInvoice::query()
+        $invoices = BillingInvoice::query()->with('payment')
             ->where('workspace_id', $workspace->getKey())->latest('paid_at')->paginate(15, ['*'], 'invoices_page');
 
         return response()->json([
@@ -38,6 +38,7 @@ final class WorkspaceBillingHistoryController extends Controller
                 'data' => $payments->getCollection()->map(fn ($row): array => [
                     'transaction_id' => $row->tran_id,
                     'status' => $row->status,
+                    'is_test' => (bool) $row->is_test,
                     'currency' => $row->currency,
                     'amount_minor' => $row->amount_minor,
                     'created_at' => $row->created_at?->toIso8601String(),
@@ -51,6 +52,7 @@ final class WorkspaceBillingHistoryController extends Controller
                     'type' => $row->document_type,
                     'currency' => $row->currency,
                     'amount_minor' => $row->amount_minor,
+                    'is_test' => (bool) $row->payment?->is_test,
                     'paid_at' => $row->paid_at->toIso8601String(),
                 ])->values()->all(),
                 'current_page' => $invoices->currentPage(),
@@ -62,7 +64,7 @@ final class WorkspaceBillingHistoryController extends Controller
     public function receipt(Request $request, string $workspacePublicId, string $invoiceNumber): JsonResponse
     {
         $workspace = $this->ownedWorkspace($request, $workspacePublicId);
-        $invoice = BillingInvoice::query()
+        $invoice = BillingInvoice::query()->with('payment')
             ->where('workspace_id', $workspace->getKey())
             ->where('invoice_number', $invoiceNumber)->firstOrFail();
         return response()->json([
@@ -75,6 +77,7 @@ final class WorkspaceBillingHistoryController extends Controller
             'buyer_email' => $invoice->buyer_email,
             'currency' => $invoice->currency,
             'amount_minor' => $invoice->amount_minor,
+            'is_test' => (bool) $invoice->payment?->is_test,
             'period_starts_at' => $invoice->period_starts_at->toIso8601String(),
             'period_ends_at' => $invoice->period_ends_at->toIso8601String(),
             'paid_at' => $invoice->paid_at->toIso8601String(),

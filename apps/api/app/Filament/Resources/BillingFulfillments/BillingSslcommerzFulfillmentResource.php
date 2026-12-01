@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class BillingSslcommerzFulfillmentResource extends Resource
@@ -38,6 +39,11 @@ class BillingSslcommerzFulfillmentResource extends Resource
                 TextColumn::make('status')->badge()->color(
                     fn (string $state): string => $state === 'applied' ? 'success' : 'warning'
                 ),
+                // Dev-only test payments (Module 8): no real money moved.
+                TextColumn::make('payment.is_test')->label('Test')
+                    ->badge()
+                    ->formatStateUsing(fn ($state): string => $state ? 'TEST' : 'REAL')
+                    ->color(fn ($state): string => $state ? 'warning' : 'gray'),
                 TextColumn::make('reason')->label('Hold Reason')->placeholder('—'),
                 TextColumn::make('created_at')->label('Processed')->dateTime()->sortable(),
             ])
@@ -45,6 +51,16 @@ class BillingSslcommerzFulfillmentResource extends Resource
                 SelectFilter::make('status')->options([
                     'applied' => 'Applied', 'held' => 'Held for review',
                 ]),
+                SelectFilter::make('is_test')->label('Test payment')->options([
+                    1 => 'Test payments', 0 => 'Real payments',
+                ])->query(function (Builder $query, array $data): Builder {
+                    if (!isset($data['value']) || $data['value'] === '' || $data['value'] === null) {
+                        return $query;
+                    }
+
+                    return $query->whereHas('payment', fn (Builder $q): Builder =>
+                        $q->where('is_test', (bool) $data['value']));
+                }),
             ])
             ->recordActions([ViewAction::make()])
             ->defaultSort('id', 'desc');
@@ -58,6 +74,10 @@ class BillingSslcommerzFulfillmentResource extends Resource
                 ->schema([
                     TextEntry::make('payment.tran_id')->label('SSLCOMMERZ Transaction')->copyable(),
                     TextEntry::make('payment.validation_id')->label('Validation ID')->copyable(),
+                    TextEntry::make('payment.is_test')->label('Test payment')
+                        ->badge()
+                        ->formatStateUsing(fn ($state): string => $state ? 'TEST — no real money' : 'Real gateway payment')
+                        ->color(fn ($state): string => $state ? 'warning' : 'gray'),
                     TextEntry::make('workspace.name')->label('Workspace'),
                     TextEntry::make('payment.status')->label('Payment Verification'),
                     TextEntry::make('status')->badge()->color(

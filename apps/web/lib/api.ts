@@ -268,6 +268,8 @@ export interface SubscriptionResponse {
 export interface Payment {
   transaction_id: string;
   status: string;
+  /** True when the payment was completed in dev-only test mode (Module 8). */
+  is_test: boolean;
   plan_name: string | null;
   currency: string;
   amount_minor: number;
@@ -289,6 +291,15 @@ export interface PaymentsResponse {
 
 export interface CheckoutResponse {
   transaction_id: string;
-  checkout_url: string;
+  /** Null in test mode (Module 8): there is no gateway page to go to. */
+  checkout_url: string | null;
   status: string;
+  /**
+   * Set by the server only. The browser never decides test mode itself:
+   * when true, the checkout page must offer the test-pay card instead of
+   * redirecting to a gateway.
+   */
+  test_mode?: boolean;
+  /** Present only when test_mode is true; POST { transaction_id } here. */
+  test_pay_url?: string | null;
 }

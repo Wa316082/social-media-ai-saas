@@ -94,6 +94,54 @@ defaults is already included so `npm run dev` works out of the box):
 - A 401 clears the session and redirects to `/login`. API error messages
   are shown to the user; stack traces are never shown.
 
+## Testing the full subscribe flow (dev only, Module 8)
+
+While the project is still being built, payments can be tested end to
+end without SSLCOMMERZ credentials and without real money. The Laravel
+API runs the test payment through the **same** server-side fulfillment
+chain as a verified gateway payment — only the gateway session and the
+money are fake.
+
+1. In `../api/.env` (local only) set `PAYMENTS_TEST_MODE=true` and run
+   the API with `php artisan serve` (or your Laragon vhost). The flag is
+   ignored unless `APP_ENV` is `local` or `testing`, so it can never
+   enable test payments in production.
+2. Staff loop (admin panel, Filament at `/admin`): Plans → create a plan
+   (name/code auto-generated from the name) → open it → **Add Price**
+   (currency **BDT**, monthly, e.g. `49.00`, Activate New Price) →
+   **Manage Features** (enable `social_accounts.max` and
+   `scheduled_posts.monthly` with limits) → **Publish**. Publish refuses
+   a plan with no active price or without those two entitlements.
+3. Customer loop (this app): register → log in → create a workspace
+   (dashboard or billing page) → Billing → Plans → pick the plan →
+   **Checkout** → fill in payer contact → the page shows a
+   **TEST MODE — no real money will be charged** card instead of a
+   gateway redirect → **Pay (test)** → the status page polls the real
+   subscription + payments APIs and shows the subscription **active**
+   with the payment's fulfilment `applied` and a **TEST** badge.
+4. Staff check: Filament → Payment Fulfillments / Payment Receipts show
+   the payment with a **TEST** badge. The receipt is a real receipt row
+   for a test payment — no money moved.
+
+Notes:
+
+- The browser never decides test mode: the checkout response carries
+  `test_mode` / `test_pay_url` only when the server allows it. With the
+  flag off, checkout redirects to the SSLCOMMERZ page exactly as before.
+- Renewals: the **Renew** buttons on the plans/status pages link to the
+  initial checkout page (`/app/billing/checkout?plan_price_id=…`), not
+  to the renewal-checkout API — there is no renewal UI yet. While a
+  subscription is active that checkout refuses with “already has an
+  active paid subscription”; after the term expires the same checkout
+  page re-purchases the plan, and the test-pay card covers that too. The
+  renewal-checkout API (`POST /workspaces/{id}/billing/renewals/checkout`
+  + test-pay) is test-mode-aware and covered by API tests, but has no
+  button in the UI.
+- Test payments are dev-only and can never run in production: the API
+  answers 404 for the test-pay endpoint when the flag is off or the
+  environment is not `local`/`testing`, and a payment the real gateway
+  already verified can never be re-marked by test-pay.
+
 ## Pages
 
 | Route | What it does |
@@ -107,7 +155,7 @@ defaults is already included so `npm run dev` works out of the box):
 | `/login` | Email + password → `POST /api/auth/login` (Route Handler, sets the httpOnly session cookie), goes to plans |
 | `/register` | Name/email/password → `POST /api/auth/register` (201, **no token** — sign in after) |
 | `/app/billing/plans` | Login-gated plan catalog + workspace picker; purchasable prices link to checkout |
-| `/app/billing/checkout` | Login-gated SSLCOMMERZ checkout form; on 201 redirects the browser to `checkout_url` |
+| `/app/billing/checkout` | Login-gated SSLCOMMERZ checkout form; on 201 redirects the browser to `checkout_url` — or, in dev-only test mode, shows a test-payment card with a **Pay (test)** button instead of redirecting |
 | `/app/billing/status` | Login-gated return page; polls subscription + payments until verified, with trial and renew actions |
 
 ## Notes / decisions

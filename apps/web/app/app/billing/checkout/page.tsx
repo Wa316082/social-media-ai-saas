@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ApiError,
@@ -19,6 +19,7 @@ import CreateWorkspaceForm from "@/components/CreateWorkspaceForm";
 
 function CheckoutContent() {
   const user = useRequireLogin();
+  const router = useRouter();
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const planPriceIdParam = searchParams.get("plan_price_id");
@@ -46,6 +47,13 @@ function CheckoutContent() {
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [redirecting, setRedirecting] = useState<string | null>(null);
+  // Dev-only test payment (Module 8). Set only when the server's checkout
+  // response says test_mode: true — the browser never decides this itself.
+  const [testCheckout, setTestCheckout] = useState<{
+    transaction_id: string;
+    test_pay_url: string;
+  } | null>(null);
+  const [testPaying, setTestPaying] = useState(false);
 
   // Show the selected price so the customer can confirm what they pay.
   useEffect(() => {
@@ -94,6 +102,21 @@ function CheckoutContent() {
           country,
         },
       );
+      if (res.test_mode && res.test_pay_url) {
+        // Test mode: no gateway page exists. Show the test-payment card
+        // instead of redirecting; the customer confirms the fake payment
+        // below and the API runs the real fulfillment chain.
+        setTestCheckout({
+          transaction_id: res.transaction_id,
+          test_pay_url: res.test_pay_url,
+        });
+        return;
+      }
+      if (!res.checkout_url) {
+        setError("Checkout started but no payment page was returned.");
+        toast("error", "Checkout started but no payment page was returned.");
+        return;
+      }
       setRedirecting(res.transaction_id);
       window.location.href = res.checkout_url;
     } catch (err) {
@@ -111,6 +134,38 @@ function CheckoutContent() {
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Dev-only test payment (Module 8): completes the checkout through the
+  // API's real fulfillment chain — no gateway, no real money. The status
+  // page then polls the real subscription + payments APIs, unchanged.
+  async function payTest() {
+    if (!testCheckout || !selectedId) return;
+    setError(null);
+    setTestPaying(true);
+    try {
+      await apiPost(testCheckout.test_pay_url, {
+        transaction_id: testCheckout.transaction_id,
+      });
+      toast("success", "Test payment confirmed — no real money was charged.");
+      router.push(
+        `/app/billing/status?tran_id=${encodeURIComponent(testCheckout.transaction_id)}&result=success`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        // A 401 is handled centrally (session-expired toast + redirect).
+        if (err.status === 401) return;
+        setError(err.message);
+        toast("error", err.message);
+      } else {
+        const message =
+          err instanceof Error ? err.message : "Test payment failed.";
+        setError(message);
+        toast("error", message);
+      }
+    } finally {
+      setTestPaying(false);
     }
   }
 
@@ -143,6 +198,58 @@ function CheckoutContent() {
           <Link href="/app/billing/plans" className="font-bold text-purple underline">Back to plans</Link>
         </p>
       </div>
+    );
+  }
+
+  // Dev-only test payment (Module 8): the checkout was created by the
+  // server in test mode, so there is no gateway page. The customer
+  // confirms the fake payment here; the API then runs the real
+  // fulfillment chain and the status page shows the live result.
+  if (testCheckout) {
+    return (
+      <section className="mx-auto max-w-3xl">
+        <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
+        <div className="mt-6 space-y-5 rounded-[24px] border-2 border-dashed border-amber-400 bg-amber-50 p-7 shadow-sm">
+          <p className="inline-flex items-center rounded-full bg-amber-400 px-3 py-1 text-xs font-extrabold tracking-wide text-plum-dark">
+            TEST MODE
+          </p>
+          <h2 className="text-2xl font-extrabold tracking-tight text-plum-dark">
+            Test payment — no real money will be charged
+          </h2>
+          <p className="text-sm font-medium text-plum-mid">
+            This project is still being built, so payments are simulated.
+            Paying below activates your subscription through the same
+            server-side fulfillment as a real payment — nothing is charged
+            to any card or account.
+          </p>
+          {planName && (
+            <p className="text-sm font-bold text-plum-dark">
+              {planName}
+              {priceLabel ? ` — ${priceLabel}` : ""}
+            </p>
+          )}
+          <p className="text-sm font-medium text-plum-mid">
+            Transaction {testCheckout.transaction_id}
+            {selected ? ` · Workspace: ${selected.name}` : ""}
+          </p>
+          {error && (
+            <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void payTest()}
+            disabled={testPaying}
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-plum-dark px-5 py-2.5 text-sm font-bold text-white transition hover:bg-plum disabled:opacity-50"
+          >
+            {testPaying ? "Confirming test payment…" : "Pay (test)"}
+          </button>
+          <p className="text-sm font-medium text-plum-mid">
+            <Link href="/app/billing/plans" className="font-bold text-purple underline">Back to plans</Link>
+          </p>
+        </div>
+      </section>
     );
   }
 

@@ -9,6 +9,7 @@ use App\Models\BillingSslcommerzPayment;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
+use App\Support\TestPayments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -71,7 +72,11 @@ final class SslCommerzRenewalCheckoutService
                 ->orderByDesc('id')->lockForUpdate()->get();
             foreach ($outstanding as $order) {
                 if ($order->checkout_expires_at->isFuture()) {
-                    if ($order->payment?->status === 'redirect_ready' && $order->payment->gateway_url) {
+                    // A real payment is reusable only with its gateway URL;
+                    // a test payment (Module 8) has none, but is equally
+                    // reusable — return it instead of erroring on retry.
+                    if ($order->payment?->status === 'redirect_ready'
+                        && ($order->payment->gateway_url || $order->payment->is_test)) {
                         return [$order->payment, $sub];
                     }
                     throw ValidationException::withMessages(['renewal' => ['A renewal session is being prepared; retry shortly.']]);
@@ -88,6 +93,7 @@ final class SslCommerzRenewalCheckoutService
                 'plan_price_id' => $sub->plan_price_id,
                 'initiated_by' => $actor->getKey(),
                 'status' => 'pending',
+                'is_test' => TestPayments::enabled(),
                 'amount_minor' => $minor,
                 'currency' => 'BDT',
             ]);
@@ -105,6 +111,23 @@ final class SslCommerzRenewalCheckoutService
 
         if ($payment->status === 'redirect_ready' && $payment->gateway_url) {
             return $payment;
+        }
+
+        if (TestPayments::enabled()) {
+            // Dev-only test mode (Module 8): skip the gateway session
+            // entirely — there are no SSLCOMMERZ credentials while the
+            // project is being built. A payment created above is marked
+            // redirect_ready; one returned from the outstanding-order loop
+            // already is. The test-pay endpoint runs the real fulfillment.
+            if ($payment->status === 'pending') {
+                $payment->forceFill([
+                    'status' => 'redirect_ready',
+                    'gateway_url' => null,
+                    'provider_session_key' => null,
+                ])->save();
+            }
+
+            return $payment->refresh();
         }
 
         $payload = [

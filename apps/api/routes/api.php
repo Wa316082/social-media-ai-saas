@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Billing\PublicPlanCatalogController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCheckoutController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzRenewalCheckoutController;
+use App\Http\Controllers\Api\V1\Billing\TestPaymentController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceBillingHistoryController;
 use App\Http\Controllers\Api\V1\Billing\WorkspacePaymentsController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceSubscriptionController;
@@ -48,6 +49,8 @@ Route::prefix('v1')->group(function () {
         Route::prefix('/workspaces/{workspacePublicId}/billing')->middleware('throttle:10,1')->group(function () {
             Route::post('/sslcommerz/checkout', SslCommerzCheckoutController::class);
             Route::post('/renewals/checkout', SslCommerzRenewalCheckoutController::class);
+            // Dev-only test payment (Module 8): 404s when test mode is off.
+            Route::post('/test-pay', TestPaymentController::class);
             Route::get('/subscription', [WorkspaceSubscriptionController::class, 'show']);
             Route::get('/payments', [WorkspacePaymentsController::class, 'index']);
             Route::post('/trial', [WorkspaceTrialController::class, 'store']);
