@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Domain\Billing\SslCommerz\Services\SslCommerzSubscriptionActivationService;
+use App\Domain\Billing\SslCommerz\Services\SslCommerzPaymentFinalizer;
 use App\Models\BillingSslcommerzPayment;
 use Illuminate\Console\Command;
 use Throwable;
@@ -16,7 +16,7 @@ class ReconcileVerifiedSslCommerzPayments extends Command
     protected $signature = 'billing:sslcommerz:reconcile-verified {--limit=100 : Maximum payments to inspect}';
     protected $description = 'Fulfill verified SSLCOMMERZ payments missing a fulfillment ledger record';
 
-    public function handle(SslCommerzSubscriptionActivationService $service): int
+    public function handle(SslCommerzPaymentFinalizer $service): int
     {
         $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT);
         if ($limit === false || $limit < 1 || $limit > 1000) {

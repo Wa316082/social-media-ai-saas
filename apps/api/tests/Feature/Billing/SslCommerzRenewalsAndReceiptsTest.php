@@ -352,4 +352,51 @@ class SslCommerzRenewalsAndReceiptsTest extends TestCase
         $this->artisan('billing:subscriptions:expire')->assertExitCode(0);
         $this->assertSame(WorkspaceSubscriptionStatus::Expired, $sub->fresh()->status);
     }
+
+    public function test_verified_success_return_runs_the_complete_renewal_fulfillment_chain(): void
+    {
+        [, , $sub, $payment] = $this->makeRenewal();
+        $oldEnd = $sub->current_period_ends_at->copy();
+        $this->fake->validationResponse = [
+            'status' => 'VALID',
+            'tran_id' => $payment->tran_id,
+            'amount' => '49.00',
+            'currency' => 'BDT',
+            'currency_type' => 'BDT',
+            'store_id' => 'teststore',
+            'risk_level' => '0',
+            'bank_tran_id' => 'BANK_TXN_RENEW_SUCCESS',
+        ];
+        $this->postJson('/api/v1/billing/sslcommerz/success', [
+            'tran_id' => $payment->tran_id,
+            'val_id' => 'VALIDATION_RENEW_SUCCESS_001',
+            'status' => 'VALID',
+        ])->assertOk()
+            ->assertJsonPath('payment_verification', 'verified')
+            ->assertJsonPath('subscription_fulfillment', 'activated');
+        $this->assertTrue($sub->fresh()->current_period_ends_at->greaterThan($oldEnd));
+        $this->assertDatabaseHas('billing_renewal_orders', [
+            'payment_id' => $payment->id, 'status' => 'paid',
+        ]);
+        $this->assertDatabaseHas('billing_invoices', [
+            'payment_id' => $payment->id, 'amount_minor' => 4900,
+        ]);
+    }
+
+    public function test_reconcile_recovers_verified_renewal_without_duplicate_term_or_receipt(): void
+    {
+        [, , $sub, $payment] = $this->makeRenewal();
+        $oldEnd = $sub->current_period_ends_at->copy();
+        $this->verifyPayment($payment);
+        $this->artisan('billing:sslcommerz:reconcile-verified')->assertExitCode(0);
+        $this->assertTrue($sub->fresh()->current_period_ends_at->greaterThan($oldEnd));
+        $this->assertDatabaseHas('billing_renewal_orders', [
+            'payment_id' => $payment->id, 'status' => 'paid',
+        ]);
+        $this->assertDatabaseHas('billing_invoices', [
+            'payment_id' => $payment->id, 'amount_minor' => 4900,
+        ]);
+        $this->artisan('billing:sslcommerz:reconcile-verified')->assertExitCode(0);
+        $this->assertSame(1, BillingInvoice::query()->where('payment_id', $payment->id)->count());
+    }
 }
