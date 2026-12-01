@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogoutButton } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 
 const NAV_LINKS = [
   { href: "/features", label: "Features" },
@@ -15,6 +15,8 @@ const NAV_LINKS = [
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  // The name comes from the server (AuthProvider), never from storage.
+  const { user, loading, logout } = useAuth();
 
   // Close the mobile menu whenever the route changes.
   useEffect(() => {
@@ -78,19 +80,37 @@ export default function SiteHeader() {
             Billing
           </Link>
           <span className="hidden h-6 w-px bg-plum/15 md:block" aria-hidden="true" />
-          <Link
-            href="/login"
-            className="rounded-full bg-white/40 px-4 py-2 text-sm font-bold text-plum-dark transition hover:bg-white/70"
-          >
-            Log in
-          </Link>
-          <Link
-            href="/register"
-            className="rounded-full bg-plum-dark px-4 py-2 text-sm font-bold text-white transition hover:bg-plum"
-          >
-            Get started
-          </Link>
-          <LogoutButton />
+          {user ? (
+            <>
+              <span className="rounded-full bg-white/40 px-4 py-2 text-sm font-bold text-plum-dark">
+                Hi, {user.name}
+              </span>
+              <button
+                type="button"
+                className="rounded-full bg-white/40 px-4 py-2 text-sm font-bold text-plum-dark transition hover:bg-white/70"
+                onClick={() => void logout()}
+              >
+                Log out
+              </button>
+            </>
+          ) : (
+            !loading && (
+              <>
+                <Link
+                  href="/login"
+                  className="rounded-full bg-white/40 px-4 py-2 text-sm font-bold text-plum-dark transition hover:bg-white/70"
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/register"
+                  className="rounded-full bg-plum-dark px-4 py-2 text-sm font-bold text-white transition hover:bg-plum"
+                >
+                  Get started
+                </Link>
+              </>
+            )
+          )}
         </nav>
       </div>
     </header>

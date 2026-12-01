@@ -1,9 +1,16 @@
 /**
- * Client-side API helper for the Socirova Laravel API.
+ * Client-side API helper for the Socirova Laravel API (Module 6).
  *
- * All calls are made from the browser with the Sanctum token stored in
- * localStorage (see lib/auth.tsx). There is no server session in this
- * phase, so nothing here runs in a server component.
+ * All calls go to the SAME-ORIGIN Next.js proxy Route Handler
+ * (`/api/v1/...` → `app/api/[...path]/route.ts`), which reads the
+ * Sanctum token from the httpOnly `socirova_session` cookie and forwards
+ * the request to Laravel with an Authorization header. The browser
+ * token — there is no token in any JS-readable store, and this file
+ * sends no Authorization header itself.
+ *
+ * Auth (login / register / logout) goes through dedicated Route Handlers
+ * (`/api/auth/*`, see `authRequest`) — the login handler sets the cookie,
+ * the logout handler clears it.
  *
  * The API is inconsistent about envelopes:
  * - Auth and workspaces use the ApiResponse envelope
@@ -13,17 +20,6 @@
  * apiGet / apiPost unwrap the envelope when one is present and otherwise
  * return the raw JSON body, so callers always get the payload.
  */
-
-export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1"
-).replace(/\/$/, "");
-
-export const TOKEN_KEY = "socirova_token";
-
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
 
 /** API amounts are minor units (e.g. 4900 = BDT 49.00). Format as major units. */
 export function formatMoney(amountMinor: number, currency: string): string {
@@ -36,7 +32,7 @@ export interface ApiErrorOptions {
   errors?: Record<string, string[]>;
 }
 
-/** Error thrown by apiGet/apiPost. `message` is the API's own message. */
+/** Error thrown by apiGet/apiPost/authRequest. `message` is the API's own message. */
 export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
@@ -71,41 +67,62 @@ function isEnvelope(body: unknown): body is {
   );
 }
 
+function errorFromBody(
+  status: number,
+  body: unknown,
+): ApiError {
+  const message =
+    (isEnvelope(body) && body.message) ||
+    (typeof body === "object" && body !== null && "message" in body
+      ? String((body as { message: unknown }).message)
+      : null) ||
+    `Request failed (${status})`;
+  const errors =
+    (isEnvelope(body) && body.errors) ||
+    (typeof body === "object" && body !== null && "errors" in body
+      ? ((body as { errors: unknown }).errors as Record<string, string[]>)
+      : undefined);
+  return new ApiError({ status, message, errors });
+}
+
+async function readBody(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Called whenever a proxied API call gets a 401. Registered by
+ * AuthProvider: it clears the signed-in user, toasts "session expired",
+ * drops the stale cookie, and leaves protected pages for /login.
+ * Login/register failures do NOT go through here (they use authRequest).
+ */
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
-  const token = getStoredToken();
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`/api/v1${path}`, {
     ...init,
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init.headers ?? {}),
     },
   });
 
-  let body: unknown = null;
-  const text = await res.text();
-  if (text) {
-    try {
-      body = JSON.parse(text) as unknown;
-    } catch {
-      body = null;
-    }
-  }
+  const body = await readBody(res);
 
   if (!res.ok) {
-    const message =
-      (isEnvelope(body) && body.message) ||
-      (typeof body === "object" && body !== null && "message" in body
-        ? String((body as { message: unknown }).message)
-        : null) ||
-      `Request failed (${res.status})`;
-    const errors =
-      (isEnvelope(body) && body.errors) ||
-      (typeof body === "object" && body !== null && "errors" in body
-        ? ((body as { errors: unknown }).errors as Record<string, string[]>)
-        : undefined);
-    throw new ApiError({ status: res.status, message, errors });
+    if (res.status === 401) unauthorizedHandler?.();
+    throw errorFromBody(res.status, body);
   }
 
   if (isEnvelope(body)) {
@@ -130,6 +147,34 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+/**
+ * POST to a Next.js auth Route Handler (`/api/auth/*`). Used for login,
+ * register, and logout — the handlers set/clear the httpOnly session
+ * cookie. Returns the handler's JSON body as-is (no envelope unwrapping:
+ * login returns `{ user }`, logout returns `{ success, revoked }`).
+ * A 401 here is a login failure, not a dead session, so it never fires
+ * the unauthorized handler.
+ */
+export async function authRequest<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`/api/auth${path}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  const parsed = await readBody(res);
+
+  if (!res.ok) {
+    throw errorFromBody(res.status, parsed);
+  }
+
+  return parsed as T;
+}
+
 /* ------------------------------------------------------------------ */
 /* Types (mirror the API responses — nothing is hard-coded here)       */
 /* ------------------------------------------------------------------ */
@@ -141,10 +186,18 @@ export interface AuthUser {
   email_verified_at: string | null;
 }
 
+/**
+ * What the login Route Handler returns to the browser: the user only.
+ * The token stays server-side, inside the httpOnly cookie.
+ */
 export interface LoginResponse {
-  token: string;
-  token_type: string;
   user: AuthUser;
+}
+
+export interface LogoutResponse {
+  success: boolean;
+  /** True when Laravel confirmed the token was revoked. */
+  revoked: boolean;
 }
 
 export interface Workspace {

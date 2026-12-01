@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Billing\PublicPlanCatalogController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
@@ -27,6 +28,9 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware('auth:sanctum')->group(function () {
+        // Logout (Module 6): revokes only the current token. Throttled so
+        // a signed-in client cannot hammer token deletion.
+        Route::post('/auth/logout', LogoutController::class)->middleware('throttle:10,1');
         Route::get('/user', function (Request $request) {
             return $request->user();
         });

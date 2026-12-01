@@ -57,18 +57,41 @@ defaults is already included so `npm run dev` works out of the box):
 
 ## How it talks to the API
 
-- All API calls are client-side (`lib/api.ts`: `apiGet` / `apiPost`) from
-  browser components. There is no server session in this phase.
+- All API calls are same-origin (`lib/api.ts`: `apiGet` / `apiPost` call
+  `/api/v1/...` on this app). A Next.js Route Handler
+  (`app/api/[...path]/route.ts`) reads the Sanctum token from the
+  httpOnly `socirova_session` cookie and forwards the request to Laravel
+  with `Authorization: Bearer <token>`. The browser never sees the
+  token — there is no token in localStorage, sessionStorage, or any
+  JS-readable store, and no client code sends an Authorization header.
 - Auth endpoints (`/auth/login`, `/auth/register`) and `/workspaces` use
   the `ApiResponse` envelope `{ success, message, data, errors }`; billing
   endpoints return raw JSON (`{ plans: [...] }`,
   `{ data, trial_available }`, …). `lib/api.ts` unwraps the envelope when
   one is present and otherwise returns the raw body.
-- The Sanctum token from `POST /auth/login` is stored in `localStorage`
-  under `socirova_token` (with the user under `socirova_user`) — **for
-  this dev phase only, NOT a production session design**. A production
-  design should use httpOnly cookies / a server session instead.
-- A 401 clears the token and redirects to `/login`. API error messages
+- Session (Module 6): signing in goes through `POST /api/auth/login`
+  (Route Handler), which forwards the credentials to Laravel server-side
+  and stores the token in the `socirova_session` cookie — HttpOnly,
+  SameSite=Lax, Path=/, Secure only in production, Max-Age 7 days (the
+  choice is documented in `lib/api-server.ts`). The handler returns only
+  the user object, never the token. `POST /api/auth/logout` revokes the
+  token in Laravel (`POST /api/v1/auth/logout`) and clears the cookie —
+  even when the Laravel call fails, the cookie is still cleared.
+  `AuthProvider` (`lib/auth.tsx`) loads the current user from the server
+  (`GET /api/v1/user`) and exposes `{ user, loading, refresh, logout }`.
+- Route protection: `middleware.ts` redirects `/app/*` without a cookie
+  to `/login?next=…`, and `/login` / `/register` with a cookie to
+  `/app/billing/plans`. Middleware can only check the cookie EXISTS, not
+  that the token is valid — real validity is enforced by Laravel on every
+  API call. A 401 from any API call clears the session, shows a
+  “session expired” toast, and sends the user to `/login`.
+- Notifications: `ToastProvider` (`lib/toast.tsx`, mounted in the root
+  layout) + `useToast()` — dark-plum pills, bottom-right, auto-dismiss
+  after 5s. Wired into login / register / logout, trial start, checkout
+  failure, payment confirmation / failure on the status page, and session
+  expiry. Field-level validation stays inline on the forms; toasts are
+  for the outcome.
+- A 401 clears the session and redirects to `/login`. API error messages
   are shown to the user; stack traces are never shown.
 
 ## Pages
@@ -81,15 +104,16 @@ defaults is already included so `npm run dev` works out of the box):
 | `/pricing` | Tier comparison; prices from `lib/pricing.ts` only (placeholders — confirm before launch) |
 | `/contact` | Contact form (validation + success state; email delivery not connected yet) |
 | `/privacy`, `/terms` | Starting drafts, not final legal advice |
-| `/login` | Email + password → `POST /auth/login`, stores token, goes to plans |
-| `/register` | Name/email/password → `POST /auth/register` (201, **no token** — sign in after) |
+| `/login` | Email + password → `POST /api/auth/login` (Route Handler, sets the httpOnly session cookie), goes to plans |
+| `/register` | Name/email/password → `POST /api/auth/register` (201, **no token** — sign in after) |
 | `/app/billing/plans` | Login-gated plan catalog + workspace picker; purchasable prices link to checkout |
 | `/app/billing/checkout` | Login-gated SSLCOMMERZ checkout form; on 201 redirects the browser to `checkout_url` |
 | `/app/billing/status` | Login-gated return page; polls subscription + payments until verified, with trial and renew actions |
 
 ## Notes / decisions
 
-- No Tailwind — plain CSS in `app/globals.css`, per the project docs.
+- Tailwind CSS v4 in `app/globals.css` (`@theme` palette + a few custom
+  utilities: hero watermark, sunburst, dome arch, toast animation).
 - No plan prices, statuses, or workspace IDs are hard-coded; everything
   is fetched from the API.
 - The checkout return URL carries no workspace id, so the status page

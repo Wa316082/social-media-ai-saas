@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ApiError,
@@ -12,12 +12,13 @@ import {
   type Plan,
   type PlansResponse,
 } from "@/lib/api";
-import { clearToken, useRequireLogin } from "@/lib/auth";
+import { useRequireLogin } from "@/lib/auth";
+import { useToast } from "@/lib/toast";
 import { useWorkspaces, WorkspacePicker } from "@/lib/useWorkspaces";
 
 function CheckoutContent() {
-  const token = useRequireLogin();
-  const router = useRouter();
+  const user = useRequireLogin();
+  const { toast } = useToast();
   const searchParams = useSearchParams();
   const planPriceIdParam = searchParams.get("plan_price_id");
   const planPriceId = planPriceIdParam ? Number(planPriceIdParam) : NaN;
@@ -29,7 +30,7 @@ function CheckoutContent() {
     selected,
     loading: wsLoading,
     error: wsError,
-  } = useWorkspaces(token);
+  } = useWorkspaces();
 
   const [planName, setPlanName] = useState<string | null>(null);
   const [priceLabel, setPriceLabel] = useState<string | null>(null);
@@ -47,7 +48,7 @@ function CheckoutContent() {
 
   // Show the selected price so the customer can confirm what they pay.
   useEffect(() => {
-    if (!token || !Number.isInteger(planPriceId)) return;
+    if (!user || !Number.isInteger(planPriceId)) return;
     let cancelled = false;
     apiGet<PlansResponse>("/billing/plans")
       .then((res) => {
@@ -63,17 +64,14 @@ function CheckoutContent() {
           }
         }
       })
-      .catch((err: unknown) => {
-        if (!cancelled && err instanceof ApiError && err.status === 401) {
-          clearToken();
-          router.replace("/login");
-        }
+      .catch(() => {
+        // A 401 is handled centrally (session-expired toast + redirect).
         // Price lookup is a nicety — checkout still works without it.
       });
     return () => {
       cancelled = true;
     };
-  }, [token, planPriceId, router]);
+  }, [user, planPriceId]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -99,22 +97,23 @@ function CheckoutContent() {
       window.location.href = res.checkout_url;
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 401) {
-          clearToken();
-          router.replace("/login");
-          return;
-        }
+        // A 401 is handled centrally (session-expired toast + redirect).
+        if (err.status === 401) return;
         setError(err.message);
         setFieldErrors(err.fieldErrorLines());
+        toast("error", err.message);
       } else {
-        setError(err instanceof Error ? err.message : "Checkout failed.");
+        const message =
+          err instanceof Error ? err.message : "Checkout failed.";
+        setError(message);
+        toast("error", message);
       }
     } finally {
       setBusy(false);
     }
   }
 
-  if (!token) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Checking your login…</p>;
+  if (!user) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Checking your login…</p>;
   if (wsLoading) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Loading…</p>;
   if (wsError) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
 

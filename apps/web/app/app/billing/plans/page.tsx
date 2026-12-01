@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ApiError,
@@ -10,42 +9,43 @@ import {
   type Plan,
   type PlansResponse,
 } from "@/lib/api";
-import { clearToken, useRequireLogin } from "@/lib/auth";
+import { useRequireLogin } from "@/lib/auth";
+import { useToast } from "@/lib/toast";
 import { useWorkspaces, WorkspacePicker } from "@/lib/useWorkspaces";
 
 export default function PlansPage() {
-  const token = useRequireLogin();
-  const router = useRouter();
+  const user = useRequireLogin();
+  const { toast } = useToast();
   const { workspaces, selectedId, setSelectedId, loading: wsLoading } =
-    useWorkspaces(token);
+    useWorkspaces();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!user) return;
     setLoading(true);
     setError(null);
     try {
       const res = await apiGet<PlansResponse>("/billing/plans");
       setPlans(res.plans);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        clearToken();
-        router.replace("/login");
-        return;
-      }
-      setError(err instanceof Error ? err.message : "Could not load plans.");
+      // A 401 is handled centrally (session-expired toast + redirect).
+      if (err instanceof ApiError && err.status === 401) return;
+      const message =
+        err instanceof Error ? err.message : "Could not load plans.";
+      setError(message);
+      toast("error", message);
     } finally {
       setLoading(false);
     }
-  }, [token, router]);
+  }, [user, toast]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (!token) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Checking your login…</p>;
+  if (!user) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Checking your login…</p>;
   if (loading || wsLoading) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Loading plans…</p>;
   if (error)
     return (

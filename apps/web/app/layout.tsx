@@ -3,6 +3,8 @@ import { Manrope } from "next/font/google";
 import "./globals.css";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { AuthProvider } from "@/lib/auth";
+import { ToastProvider } from "@/lib/toast";
 import { SITE_URL } from "@/lib/site";
 
 // Manrope: the single geometric sans for the whole site, matching the
@@ -47,9 +49,13 @@ export default function RootLayout({
   return (
     <html lang="en" className={manrope.variable}>
       <body>
-        <SiteHeader />
-        <main>{children}</main>
-        <SiteFooter />
+        <ToastProvider>
+          <AuthProvider>
+            <SiteHeader />
+            <main>{children}</main>
+            <SiteFooter />
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );
