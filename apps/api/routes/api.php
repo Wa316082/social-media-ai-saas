@@ -12,6 +12,8 @@ use App\Http\Controllers\Api\V1\Billing\WorkspaceBillingHistoryController;
 use App\Http\Controllers\Api\V1\Billing\WorkspacePaymentsController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceSubscriptionController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceTrialController;
+use App\Http\Controllers\Api\V1\Social\SocialAccountController;
+use App\Http\Controllers\Api\V1\Social\SocialCallbackController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -58,7 +60,27 @@ Route::prefix('v1')->group(function () {
             Route::get('/receipts/{invoiceNumber}', [WorkspaceBillingHistoryController::class, 'receipt']);
         });
 
+        // Customer social accounts (Module 9, docs Phase 7.1): owner-only,
+        // throttled like billing. The OAuth callback itself lives outside
+        // auth:sanctum below — the browser arrives from the provider and
+        // the encrypted state is the only trust there.
+        Route::prefix('/workspaces/{workspacePublicId}/social-accounts')->middleware('throttle:10,1')->group(function () {
+            Route::get('/', [SocialAccountController::class, 'index']);
+            Route::post('/{provider}/connect', [SocialAccountController::class, 'connect']);
+            Route::get('/{provider}/pages', [SocialAccountController::class, 'pages']);
+            Route::post('/{provider}/finalize', [SocialAccountController::class, 'finalize']);
+            Route::post('/{accountId}/disconnect', [SocialAccountController::class, 'disconnect']);
+            Route::post('/{accountId}/refresh', [SocialAccountController::class, 'refresh']);
+            Route::get('/{accountId}/health', [SocialAccountController::class, 'health']);
+        });
+
     });
+
+    // Social OAuth callback (Module 9): no auth:sanctum — see
+    // SocialCallbackController. The redirect URI registered in each
+    // provider app is {APP_URL}/api/v1/social-accounts/callback/{provider}.
+    Route::get('/social-accounts/callback/{provider}', SocialCallbackController::class)
+        ->middleware('throttle:30,1');
 
     // SslCommerz Callback Routes
     Route::prefix('billing/sslcommerz')->middleware('throttle:120,1')->group(function () {
