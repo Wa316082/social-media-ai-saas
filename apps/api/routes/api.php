@@ -1,9 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Billing\PublicPlanCatalogController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCheckoutController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzRenewalCheckoutController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceBillingHistoryController;
+use App\Http\Controllers\Api\V1\Billing\WorkspacePaymentsController;
+use App\Http\Controllers\Api\V1\Billing\WorkspaceSubscriptionController;
+use App\Http\Controllers\Api\V1\Billing\WorkspaceTrialController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -21,10 +25,16 @@ Route::prefix('v1')->group(function () {
         Route::get('/workspaces', [WorkspaceController::class, 'index']);
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show']);
 
+        // Customer billing (4.7.5): plan catalog.
+        Route::get('/billing/plans', PublicPlanCatalogController::class);
+
         // SslCommerz Checkout Route
         Route::prefix('/workspaces/{workspacePublicId}/billing')->middleware('throttle:10,1')->group(function () {
             Route::post('/sslcommerz/checkout', SslCommerzCheckoutController::class);
             Route::post('/renewals/checkout', SslCommerzRenewalCheckoutController::class);
+            Route::get('/subscription', [WorkspaceSubscriptionController::class, 'show']);
+            Route::get('/payments', [WorkspacePaymentsController::class, 'index']);
+            Route::post('/trial', [WorkspaceTrialController::class, 'store']);
             Route::get('/history', [WorkspaceBillingHistoryController::class, 'index']);
             Route::get('/receipts/{invoiceNumber}', [WorkspaceBillingHistoryController::class, 'receipt']);
         });
