@@ -25,9 +25,9 @@ export const metadata: Metadata = {
 // Starting draft, not final legal advice. Review with a lawyer before launch.
 export default function PrivacyPage() {
   return (
-    <section className="narrow" style={{ paddingTop: "3rem" }}>
+    <section className="mx-auto max-w-3xl px-4 py-12 sm:px-6 [&_h1]:text-4xl [&_h1]:leading-[1.08] [&_h1]:font-extrabold [&_h1]:tracking-tight [&_h1]:text-plum-dark [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-extrabold [&_h2]:text-plum-dark [&_li]:leading-relaxed [&_li]:font-medium [&_li]:text-plum-mid [&_p]:mt-3 [&_p]:leading-relaxed [&_p]:font-medium [&_p]:text-plum-mid [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
       <h1>Privacy Policy</h1>
-      <p className="muted">Last updated: December 2026.</p>
+      <p className="text-sm">Last updated: December 2026.</p>
 
       <h2>What we collect</h2>
       <ul>
@@ -101,7 +101,7 @@ export default function PrivacyPage() {
         see another&apos;s content.
       </p>
 
-      <p className="draft-note">
+      <p className="mt-8 rounded-[20px] bg-lilac px-5 py-4 text-sm leading-relaxed font-bold text-plum-dark">
         This is a starting draft, not final legal advice. It should be
         reviewed by a lawyer before launch.
       </p>

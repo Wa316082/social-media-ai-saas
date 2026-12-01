@@ -1,8 +1,20 @@
 import type { Metadata } from "next";
+import { Manrope } from "next/font/google";
 import "./globals.css";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { SITE_URL } from "@/lib/site";
+
+// Manrope: the single geometric sans for the whole site, matching the
+// reference design's Poppins/Manrope look. next/font downloads it at build
+// time; if the font fetch ever breaks the build, drop this import and the
+// system stack in globals.css takes over.
+const manrope = Manrope({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-manrope",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -33,10 +45,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={manrope.variable}>
       <body>
         <SiteHeader />
-        <main className="container">{children}</main>
+        <main>{children}</main>
         <SiteFooter />
       </body>
     </html>

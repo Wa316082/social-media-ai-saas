@@ -9,10 +9,18 @@ come from the API in minor units and are formatted in the UI.
 
 Public pages: `/` (landing), `/about`, `/features`, `/pricing`,
 `/contact`, `/privacy`, `/terms`, plus `/sitemap.xml` and `/robots.txt`.
-Shared header/footer live in `components/`; design tokens and layout are
-plain CSS in `app/globals.css` (no Tailwind, per the project docs; system
-font stack only, no webfonts). The canonical site URL is a placeholder
-(`lib/site.ts` — confirm the domain before launch).
+Shared header/footer live in `components/`; the design system is Tailwind
+CSS v4 (`app/globals.css` holds the `@theme` palette and a few custom
+utilities: the hero watermark, the sunburst rays, and the dome arch).
+The font is Manrope via `next/font/google` (`app/layout.tsx`), falling
+back to the system stack if the font fetch ever fails. The canonical site
+URL is a placeholder (`lib/site.ts` — confirm the domain before launch).
+
+The design follows the Dribbble “AI Agent Website Design” reference:
+a light pastel-purple world, dark-plum pill buttons, pastel feature
+strips, and a white dome arch over the feature stack. The hero robot is
+a hand-drawn inline SVG (`components/HeroRobot.tsx`) — no binary image
+is committed, so the GitHub snapshot push stays text-only.
 
 > **Pricing placeholder — confirm before launch.** The $19 / $49 / $99
 > monthly prices on the marketing pages come only from `lib/pricing.ts`

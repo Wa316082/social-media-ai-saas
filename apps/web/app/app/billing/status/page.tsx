@@ -163,15 +163,15 @@ function StatusContent() {
     }
   }
 
-  if (!token) return <p>Checking your login…</p>;
-  if (wsLoading) return <p>Loading…</p>;
-  if (wsError) return <p className="error">{wsError}</p>;
+  if (!token) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Checking your login…</p>;
+  if (wsLoading) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Loading…</p>;
+  if (wsError) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
 
   if (workspaces.length === 0) {
     return (
       <>
-        <h1>Payment status</h1>
-        <p className="error">
+        <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Payment status</h1>
+        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
           No workspace found — create one in the admin panel first.
         </p>
       </>
@@ -183,9 +183,9 @@ function StatusContent() {
     : undefined;
 
   return (
-    <>
-      <h1>Payment status</h1>
-      <p className="warning" role="alert">
+    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Payment status</h1>
+      <p className="rounded-[20px] bg-lilac-deep/70 px-5 py-4 text-sm font-bold text-plum-dark" role="alert">
         A redirect back here is not proof of payment — the status below comes
         from the API after server-side verification.
       </p>
@@ -206,11 +206,11 @@ function StatusContent() {
         onChange={setSelectedId}
       />
       {error && (
-        <p className="error" role="alert">
+        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700" role="alert">
           {error}
         </p>
       )}
-      {trialMessage && <p className="success">{trialMessage}</p>}
+      {trialMessage && <p className="rounded-2xl bg-mint/70 px-4 py-3 text-sm font-bold text-plum-dark">{trialMessage}</p>}
       {loading && <p>Checking with the API…</p>}
       {!loading && polling && (
         <p>
@@ -218,15 +218,15 @@ function StatusContent() {
         </p>
       )}
       {!loading && !polling && !isSettled(subscription, payments, tranId) && (
-        <p className="muted">
+        <p className="text-sm font-medium text-plum-mid">
           Verification has not completed yet. The payment may still be
           processing — refresh this page to check again.
         </p>
       )}
 
-      <h2>Subscription</h2>
+      <h2 className="mt-8 text-2xl font-extrabold text-plum-dark">Subscription</h2>
       {subscription ? (
-        <div className="card">
+        <div className="mt-4 rounded-[24px] bg-white p-6 shadow-sm">
           <p>
             Status: <strong>{subscription.status}</strong>
             {subscription.plan ? ` — ${subscription.plan.name}` : " — no plan"}
@@ -266,7 +266,7 @@ function StatusContent() {
           <p>
             <Link
               href={`/app/billing/checkout?plan_price_id=${subscription.price.id}`}
-              className="button"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-plum-dark px-5 py-2.5 text-sm font-bold text-white transition hover:bg-plum disabled:opacity-50"
             >
               Renew
             </Link>
@@ -277,15 +277,15 @@ function StatusContent() {
       )}
 
       {trialAvailable && (
-        <div className="card">
-          <h2>Free trial available</h2>
+        <div className="mt-4 rounded-[24px] bg-white p-6 shadow-sm">
+          <h2 className="text-xl font-extrabold text-plum-dark">Free trial available</h2>
           <p>
             This workspace has never had a subscription, so you can start a
             free trial on a trial-eligible plan.
           </p>
           <button
             type="button"
-            className="button"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-plum-dark px-5 py-2.5 text-sm font-bold text-white transition hover:bg-plum disabled:opacity-50"
             disabled={trialBusy}
             onClick={() => void startTrial()}
           >
@@ -294,12 +294,13 @@ function StatusContent() {
         </div>
       )}
 
-      <h2>Payments</h2>
+      <h2 className="mt-8 text-2xl font-extrabold text-plum-dark">Payments</h2>
       {payments.length === 0 ? (
         <p>No payments recorded for this workspace yet.</p>
       ) : (
-        <table>
-          <thead>
+        <div className="mt-4 overflow-x-auto rounded-[24px] bg-white shadow-sm [&_td]:px-4 [&_td]:py-3 [&_td]:font-medium [&_td]:text-plum-mid [&_th]:px-4 [&_th]:py-3 [&_th]:font-extrabold [&_tr]:border-t [&_tr]:border-mist">
+      <table className="w-full min-w-[640px] text-left text-sm">
+          <thead className="bg-lilac text-plum-dark">
             <tr>
               <th>Transaction</th>
               <th>Plan</th>
@@ -314,7 +315,7 @@ function StatusContent() {
               <tr
                 key={p.transaction_id}
                 className={
-                  tranId && p.transaction_id === tranId ? "highlight" : ""
+                  tranId && p.transaction_id === tranId ? "bg-lilac-deep/50" : ""
                 }
               >
                 <td>{p.transaction_id}</td>
@@ -327,21 +328,22 @@ function StatusContent() {
             ))}
           </tbody>
         </table>
+      </div>
       )}
       {tranId && !matchingPayment && !polling && (
-        <p className="muted">
+        <p className="text-sm font-medium text-plum-mid">
           No payment with transaction {tranId} has been recorded for this
           workspace yet.
         </p>
       )}
-      <p className="muted">
+      <p className="text-sm font-medium text-plum-mid">
         Receipts and full billing history are available via the API: GET
         /workspaces/{selectedId}/billing/history
       </p>
       <p>
         <Link href="/app/billing/plans">Back to plans</Link>
       </p>
-    </>
+    </section>
   );
 }
 

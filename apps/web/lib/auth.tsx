@@ -78,7 +78,7 @@ export function LogoutButton() {
   return (
     <button
       type="button"
-      className="button button-secondary"
+      className="rounded-full bg-white/40 px-4 py-2 text-sm font-bold text-plum-dark transition hover:bg-white/70"
       onClick={() => {
         clearToken();
         setSignedIn(false);

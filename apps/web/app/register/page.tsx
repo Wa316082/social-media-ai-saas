@@ -44,70 +44,96 @@ export default function RegisterPage() {
     }
   }
 
+  const inputCls =
+    "mt-1.5 w-full rounded-2xl border border-purple/30 bg-white px-4 py-3 text-sm font-medium text-plum outline-none focus:border-purple focus:ring-2 focus:ring-lavender";
+
   return (
-    <>
-      <h1>Create an account</h1>
-      <form onSubmit={onSubmit} className="card">
-        {message && <p className="success">{message}</p>}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        {fieldErrors.length > 0 && (
-          <ul className="error">
-            {fieldErrors.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        )}
-        <label className="field">
-          <span>Name</span>
-          <input
-            type="text"
-            required
-            autoComplete="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Email</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Password</span>
-          <input
-            type="password"
-            required
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Confirm password</span>
-          <input
-            type="password"
-            required
-            autoComplete="new-password"
-            value={passwordConfirmation}
-            onChange={(e) => setPasswordConfirmation(e.target.value)}
-          />
-        </label>
-        <button type="submit" className="button" disabled={busy}>
-          {busy ? "Creating account…" : "Create account"}
-        </button>
-      </form>
-      <p>
-        Already have an account? <Link href="/login">Log in</Link>.
-      </p>
-    </>
+    <section className="bg-lilac pt-12 pb-16">
+      <div className="mx-auto max-w-md px-4 sm:px-6">
+        <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">
+          Create an account
+        </h1>
+        <form
+          onSubmit={onSubmit}
+          className="mt-7 space-y-5 rounded-[24px] bg-white p-7 shadow-sm"
+        >
+          {message && (
+            <p className="rounded-2xl bg-mint/70 px-4 py-3 text-sm font-bold text-plum-dark">
+              {message}
+            </p>
+          )}
+          {error && (
+            <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          {fieldErrors.length > 0 && (
+            <ul className="list-disc space-y-1 rounded-2xl bg-red-50 px-4 py-3 pl-8 text-sm font-medium text-red-700">
+              {fieldErrors.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <label className="block text-sm font-bold text-plum-dark">
+            <span>Name</span>
+            <input
+              type="text"
+              required
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className={inputCls}
+            />
+          </label>
+          <label className="block text-sm font-bold text-plum-dark">
+            <span>Email</span>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={inputCls}
+            />
+          </label>
+          <label className="block text-sm font-bold text-plum-dark">
+            <span>Password</span>
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputCls}
+            />
+          </label>
+          <label className="block text-sm font-bold text-plum-dark">
+            <span>Confirm password</span>
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              value={passwordConfirmation}
+              onChange={(e) => setPasswordConfirmation(e.target.value)}
+              className={inputCls}
+            />
+          </label>
+          <button
+            type="submit"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-plum-dark px-7 py-3 text-sm font-bold text-white transition hover:bg-plum disabled:opacity-60"
+            disabled={busy}
+          >
+            {busy ? "Creating account…" : "Create account"}
+          </button>
+        </form>
+        <p className="mt-5 text-center text-sm font-medium text-plum-mid">
+          Already have an account?{" "}
+          <Link href="/login" className="font-bold text-purple underline">
+            Log in
+          </Link>
+          .
+        </p>
+      </div>
+    </section>
   );
 }
