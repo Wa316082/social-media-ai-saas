@@ -43,12 +43,12 @@ class SslCommerzCallbackController extends Controller
     public function success(
         Request $request,
         SslCommerzVerificationService $verification,
-        SslCommerzSubscriptionActivationService $activation
+        SslCommerzPaymentFinalizer $finalizer
     ): Response {
         try {
             $result = $verification->process($request->all(), 'success');
             $fulfillment = in_array($result, ['verified', 'duplicate'], true)
-                ? $this->activateForTransaction($request, $activation)
+                ? $this->activateForTransaction($request, $finalizer)
                 : 'not_verified';
         } catch (Throwable $e) {
             report($e);
@@ -75,7 +75,7 @@ class SslCommerzCallbackController extends Controller
 
     private function activateForTransaction(
         Request $request,
-        SslCommerzPaymentFinalizer  $activation
+        SslCommerzPaymentFinalizer $finalizer
     ): string {
         $tranId = $request->input('tran_id');
         if (!is_string($tranId) || $tranId === '') {
@@ -87,7 +87,7 @@ class SslCommerzCallbackController extends Controller
             ->first();
 
         return $payment
-            ? $activation->activateVerified($payment)
+            ? $finalizer->activateVerified($payment)
             : 'not_verified';
     }
 }
