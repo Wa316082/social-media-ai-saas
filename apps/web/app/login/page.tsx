@@ -1,35 +1,49 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ApiError, apiPost, type LoginResponse } from "@/lib/api";
-import { setToken } from "@/lib/auth";
+import { ApiError, authRequest, type LoginResponse } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useToast } from "@/lib/toast";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { refresh } = useAuth();
+  const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Only ever redirect back inside the app — anything else falls back
+  // to the billing plans page (no open redirect).
+  const rawNext = searchParams.get("next");
+  const next =
+    rawNext && rawNext.startsWith("/app/") ? rawNext : "/app/billing/plans";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      const data = await apiPost<LoginResponse>("/auth/login", {
+      // Signs in through the Route Handler, which stores the token in
+      // the httpOnly cookie — the browser never sees it.
+      const data = await authRequest<LoginResponse>("/login", {
         email,
         password,
       });
-      setToken(data.token, data.user);
-      router.push("/app/billing/plans");
+      await refresh();
+      toast("success", `Welcome back, ${data.user.name}.`);
+      router.push(next);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setError("Invalid credentials.");
-      } else {
-        setError(err instanceof Error ? err.message : "Could not log in.");
-      }
+      const message =
+        err instanceof ApiError && err.status === 401
+          ? "Invalid credentials."
+          : (err instanceof Error ? err.message : "Could not log in.");
+      setError(message);
+      toast("error", message);
     } finally {
       setBusy(false);
     }
@@ -92,5 +106,13 @@ export default function LoginPage() {
         </p>
       </div>
     </section>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<p className="mx-auto max-w-md px-4 py-12 sm:px-6">Loading…</p>}>
+      <LoginForm />
+    </Suspense>
   );
 }

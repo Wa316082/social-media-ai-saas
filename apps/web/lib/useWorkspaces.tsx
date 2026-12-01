@@ -1,25 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ApiError, apiGet, type Workspace } from "./api";
-import { clearToken } from "./auth";
+import { useAuth } from "./auth";
+import { useToast } from "./toast";
 
 /**
  * Shared workspace loading for the billing pages. Fetches GET /workspaces
- * (envelope, unwrapped by apiGet) and selects the first owned workspace
- * by default. The chosen workspace id is what checkout / trial / status
- * need. Returns null workspaces only when the account truly has none.
+ * (envelope, unwrapped by apiGet) once the signed-in user is known, and
+ * selects the first owned workspace by default. The chosen workspace id
+ * is what checkout / trial / status need. Returns null workspaces only
+ * when the account truly has none.
+ *
+ * A 401 here is handled centrally (session-expired toast + redirect to
+ * /login, see lib/auth.tsx) and is not surfaced as a workspace error.
  */
-export function useWorkspaces(token: string | null) {
-  const router = useRouter();
+export function useWorkspaces() {
+  const { user } = useAuth();
+  const { toast } = useToast();
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!user) return;
     setLoading(true);
     setError(null);
     try {
@@ -29,16 +34,15 @@ export function useWorkspaces(token: string | null) {
         prev && list.some((w) => w.id === prev) ? prev : (list[0]?.id ?? ""),
       );
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        clearToken();
-        router.replace("/login");
-        return;
-      }
-      setError(err instanceof Error ? err.message : "Could not load workspaces.");
+      if (err instanceof ApiError && err.status === 401) return;
+      const message =
+        err instanceof Error ? err.message : "Could not load workspaces.";
+      setError(message);
+      toast("error", message);
     } finally {
       setLoading(false);
     }
-  }, [token, router]);
+  }, [user, toast]);
 
   useEffect(() => {
     void load();

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ApiError,
@@ -14,7 +14,8 @@ import {
   type Subscription,
   type SubscriptionResponse,
 } from "@/lib/api";
-import { clearToken, useRequireLogin } from "@/lib/auth";
+import { useRequireLogin } from "@/lib/auth";
+import { useToast } from "@/lib/toast";
 import { useWorkspaces, WorkspacePicker } from "@/lib/useWorkspaces";
 
 const POLL_INTERVAL_MS = 3000;
@@ -45,8 +46,8 @@ function isSettled(
 }
 
 function StatusContent() {
-  const token = useRequireLogin();
-  const router = useRouter();
+  const user = useRequireLogin();
+  const { toast } = useToast();
   const searchParams = useSearchParams();
   const tranId = searchParams.get("tran_id");
   const result = searchParams.get("result");
@@ -57,7 +58,7 @@ function StatusContent() {
     setSelectedId,
     loading: wsLoading,
     error: wsError,
-  } = useWorkspaces(token);
+  } = useWorkspaces();
 
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [trialAvailable, setTrialAvailable] = useState(false);
@@ -69,6 +70,26 @@ function StatusContent() {
   const [trialBusy, setTrialBusy] = useState(false);
   const [trialMessage, setTrialMessage] = useState<string | null>(null);
   const pollsRef = useRef(0);
+  // Each outcome toast fires at most once per page visit.
+  const settledToastRef = useRef(false);
+  const unsettledToastRef = useRef(false);
+  const resultToastRef = useRef(false);
+
+  // The gateway reporting fail/cancel is not a verified payment — but it
+  // is a definite outcome worth one toast (the polling below confirms
+  // the verified state separately).
+  useEffect(() => {
+    if (
+      !resultToastRef.current &&
+      (result === "fail" || result === "cancel")
+    ) {
+      resultToastRef.current = true;
+      toast(
+        "error",
+        `The payment was not completed (gateway reported: ${result}).`,
+      );
+    }
+  }, [result, toast]);
 
   const fetchStatus = useCallback(async (): Promise<boolean> => {
     if (!selectedId) return false;
@@ -88,19 +109,18 @@ function StatusContent() {
       setError(null);
       return isSettled(subRes.data, payRes.payments.data, tranId);
     } catch (err) {
+      // A 401 is handled centrally (session-expired toast + redirect).
       if (err instanceof ApiError && err.status === 401) {
-        clearToken();
-        router.replace("/login");
         return true; // stop polling — we are leaving the page
       }
       setError(err instanceof Error ? err.message : "Could not load status.");
       return false;
     }
-  }, [selectedId, tranId, router]);
+  }, [selectedId, tranId]);
 
   // Poll every 3s (up to ~60s) until the subscription/payment is verified.
   useEffect(() => {
-    if (!token || !selectedId) return;
+    if (!user || !selectedId) return;
     pollsRef.current = 0;
     setPollsDone(0);
     setLoading(true);
@@ -113,7 +133,27 @@ function StatusContent() {
       setPollsDone(pollsRef.current);
       const settled = await fetchStatus();
       setLoading(false);
-      if (settled || pollsRef.current >= MAX_POLLS) {
+      if (settled) {
+        // Only toast when this visit is verifying a payment (a gateway
+        // return or a transaction id) — opening the page with an already
+        // active subscription is not a payment event.
+        if (
+          !settledToastRef.current &&
+          (tranId !== null || result !== null)
+        ) {
+          settledToastRef.current = true;
+          toast("success", "Payment confirmed — your subscription is active.");
+        }
+        stopped = true;
+        setPolling(false);
+      } else if (pollsRef.current >= MAX_POLLS) {
+        if (!unsettledToastRef.current) {
+          unsettledToastRef.current = true;
+          toast(
+            "error",
+            "Verification has not completed yet — the payment may still be processing.",
+          );
+        }
         stopped = true;
         setPolling(false);
       }
@@ -125,7 +165,7 @@ function StatusContent() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [token, selectedId, fetchStatus]);
+  }, [user, selectedId, fetchStatus, tranId, result, toast]);
 
   async function startTrial() {
     if (!selectedId) return;
@@ -148,22 +188,24 @@ function StatusContent() {
       );
       setSubscription(res.data);
       setTrialAvailable(false);
-      setTrialMessage(
-        `Trial started${res.data?.plan ? ` on ${res.data.plan.name}` : ""}.`,
-      );
+      const message = `Trial started${res.data?.plan ? ` on ${res.data.plan.name}` : ""}.`;
+      setTrialMessage(message);
+      toast("success", message);
     } catch (err) {
+      // A 401 is handled centrally (session-expired toast + redirect).
       if (err instanceof ApiError && err.status === 401) {
-        clearToken();
-        router.replace("/login");
         return;
       }
-      setError(err instanceof Error ? err.message : "Could not start the trial.");
+      const message =
+        err instanceof Error ? err.message : "Could not start the trial.";
+      setError(message);
+      toast("error", message);
     } finally {
       setTrialBusy(false);
     }
   }
 
-  if (!token) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Checking your login…</p>;
+  if (!user) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Checking your login…</p>;
   if (wsLoading) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Loading…</p>;
   if (wsError) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
 

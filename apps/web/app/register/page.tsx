@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ApiError, apiPost } from "@/lib/api";
+import { ApiError, authRequest } from "@/lib/api";
+import { useToast } from "@/lib/toast";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,20 +26,26 @@ export default function RegisterPage() {
     setBusy(true);
     try {
       // Register issues NO token — it returns 201 with the created user.
-      await apiPost("/auth/register", {
+      // Goes through the Route Handler (no cookie is set); sign in after.
+      await authRequest("/register", {
         name,
         email,
         password,
         password_confirmation: passwordConfirmation,
       });
       setMessage("Account created successfully. Please log in.");
+      toast("success", "Account created — please sign in.");
       setTimeout(() => router.push("/login"), 1500);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
         setFieldErrors(err.fieldErrorLines());
+        toast("error", err.message);
       } else {
-        setError(err instanceof Error ? err.message : "Could not register.");
+        const message =
+          err instanceof Error ? err.message : "Could not register.";
+        setError(message);
+        toast("error", message);
       }
     } finally {
       setBusy(false);
