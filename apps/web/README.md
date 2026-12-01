@@ -142,6 +142,55 @@ Notes:
   environment is not `local`/`testing`, and a payment the real gateway
   already verified can never be re-marked by test-pay.
 
+## Connecting social accounts
+
+Social accounts connect through each network's official OAuth flow
+(Module 9, docs Phase 7.1). The accounts page
+(`/app/accounts`) lists all seven providers and their live state from
+`GET /workspaces/{id}/social-accounts`; a provider shows **Not
+configured yet** until its app credentials are set in `../api/.env`
+— nothing is faked, and a **Connect** button only works once the
+provider is configured and the workspace's plan allows another
+connected account.
+
+| Provider | Env vars (Laravel `.env`) | What to create | Redirect URI | Scopes |
+| --- | --- | --- | --- | --- |
+| Facebook | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | Meta developer app | `{API_URL}/api/v1/social-accounts/callback/facebook` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` |
+| Instagram | uses the same Facebook app (`FACEBOOK_*`) | — | `{API_URL}/api/v1/social-accounts/callback/instagram` | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish` |
+| LinkedIn | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | LinkedIn developer app | `{API_URL}/api/v1/social-accounts/callback/linkedin` | `openid`, `profile`, `email`, `w_member_social` |
+| X | `X_CLIENT_ID`, `X_CLIENT_SECRET` | X developer app | `{API_URL}/api/v1/social-accounts/callback/x` | `users.read`, `tweet.read`, `tweet.write`, `offline.access` |
+| Pinterest | `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET` | Pinterest developer app | `{API_URL}/api/v1/social-accounts/callback/pinterest` | `user_accounts:read`, `pins:read`, `pins:write`, `boards:read`, `boards:write` |
+| TikTok | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | TikTok developer app | `{API_URL}/api/v1/social-accounts/callback/tiktok` | `user.info.basic`, `video.upload`, `video.list` |
+| YouTube | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth client | `{API_URL}/api/v1/social-accounts/callback/youtube` | `openid`, `profile`, `email`, `https://www.googleapis.com/auth/youtube.upload` |
+| Test Network | `SOCIAL_TEST_PROVIDER=true` | — (local/test only, no developer app needed) | — | — |
+
+Notes:
+
+- `{API_URL}` is the Laravel app URL (`APP_URL` in `../api/.env`,
+  e.g. `http://127.0.0.1:8000`) — register the redirect URI exactly
+  as shown, per provider, in the provider's developer console. (It is
+  the app URL, not `NEXT_PUBLIC_API_URL`, which already ends in
+  `/api/v1`.)
+- Facebook: `pages_manage_posts` needs app review before public use.
+  Instagram requires a Business/Creator Instagram account linked to a
+  Facebook Page; when a Facebook account has 2+ Pages the user picks
+  one on `/app/accounts/connect/facebook` (Facebook) or
+  `/app/accounts/connect/instagram` (Instagram) — the same picker serves
+  both, and warns on Pages with no linked Instagram
+  business account. X uses OAuth 2.0 with PKCE. TikTok's
+  `video.upload` needs app review.
+- Test Network: set `SOCIAL_TEST_PROVIDER=true` in `../api/.env`
+  (local/test only). It appears on the accounts page as a dashed
+  **TEST** card and connects instantly with no redirect and no real
+  account — use it to exercise the connect → connected → disconnect
+  flow without developer apps.
+- Tokens are encrypted server-side and never leave the API: the
+  browser only ever sees account names, usernames, avatars, statuses
+  and expiry dates. The OAuth callback lands back on
+  `/app/accounts?connected={provider}&result=success|error`, which
+  toasts the outcome once and reloads the list from the API — the
+  redirect itself grants nothing.
+
 ## Pages
 
 | Route | What it does |
@@ -157,6 +206,8 @@ Notes:
 | `/app/billing/plans` | Login-gated plan catalog + workspace picker; purchasable prices link to checkout |
 | `/app/billing/checkout` | Login-gated SSLCOMMERZ checkout form; on 201 redirects the browser to `checkout_url` — or, in dev-only test mode, shows a test-payment card with a **Pay (test)** button instead of redirecting |
 | `/app/billing/status` | Login-gated return page; polls subscription + payments until verified, with trial and renew actions |
+| `/app/accounts` | Login-gated social accounts: live provider states from the API, Connect (OAuth redirect or instant test connect), per-account Disconnect / Reconnect, token health pills |
+| `/app/accounts/connect/[provider]` | Login-gated Facebook Page picker (reached from the OAuth callback when 2+ Pages exist); `facebook` or `instagram` |
 
 ## Notes / decisions
 

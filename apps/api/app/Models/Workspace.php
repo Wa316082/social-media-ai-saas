@@ -52,6 +52,12 @@ class Workspace extends Model
         )->withPivot(['role', 'status', 'joined_at',])->withTimestamps();
     }
 
+    /** Connected provider accounts (Module 9, docs Phase 7.1). */
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder {
         return $query
             ->where('status', 'active')

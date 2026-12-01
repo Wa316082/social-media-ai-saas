@@ -303,3 +303,94 @@ export interface CheckoutResponse {
   /** Present only when test_mode is true; POST { transaction_id } here. */
   test_pay_url?: string | null;
 }
+
+/* ------------------------------------------------------------------ */
+/* Social accounts (Module 9, docs Phase 7.1) — mirror the API        */
+/* contract exactly. Disconnected rows are excluded from the list, so  */
+/* an account here is always connected | expired | error.              */
+/* ------------------------------------------------------------------ */
+
+/** Status of one connected social account, as the API returns it. */
+export type SocialAccountStatus = "connected" | "expired" | "error";
+
+export interface SocialAccount {
+  id: number;
+  provider: string;
+  provider_account_id: string;
+  name: string;
+  username: string | null;
+  avatar_url: string | null;
+  status: SocialAccountStatus;
+  scopes: string[];
+  expires_at: string | null;
+  /** True when the account was connected via the dev-only test provider. */
+  is_test: boolean;
+  connected_at: string | null;
+  last_error: string | null;
+}
+
+export interface SocialProviderEntry {
+  provider: string;
+  label: string;
+  /** False until the app credentials for this provider are configured. */
+  configured: boolean;
+  accounts: SocialAccount[];
+}
+
+export interface SocialAccountsLimit {
+  /** False when the workspace has no subscription access right now. */
+  allowed: boolean;
+  /** Null = unlimited. */
+  limit: number | null;
+  connected_count: number;
+}
+
+export interface SocialAccountsResponse {
+  /** The 7 docs §16.1 providers in order, plus "test" only when enabled. */
+  providers: SocialProviderEntry[];
+  limit: SocialAccountsLimit;
+}
+
+/**
+ * POST .../social-accounts/{provider}/connect. Real providers answer
+ * with an authorization_url to redirect the browser to; the test
+ * provider answers with connected=true and the account (no redirect).
+ */
+export interface ConnectResponse {
+  provider: string;
+  authorization_url?: string | null;
+  connected?: boolean;
+  account?: SocialAccount;
+}
+
+export interface DisconnectResponse {
+  status: string; // "disconnected"
+}
+
+export interface RefreshResponse {
+  account: SocialAccount;
+}
+
+/** GET .../social-accounts/{accountId}/health. */
+export interface SocialAccountHealth {
+  health: "healthy" | "expiring" | "expired" | "error";
+  status: string;
+  expires_at: string | null;
+  last_error: string | null;
+}
+
+/** One Facebook Page offered by the page picker. */
+export interface PagePickerPage {
+  id: string;
+  name: string;
+  category: string;
+  instagram_business_account_id: string | null;
+}
+
+export interface FacebookPagesResponse {
+  pages: PagePickerPage[];
+}
+
+export interface FinalizeResponse {
+  account: SocialAccount;
+}
