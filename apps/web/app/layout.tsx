@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import "./globals.css";
-import SiteHeader from "@/components/SiteHeader";
-import SiteFooter from "@/components/SiteFooter";
 import { AuthProvider } from "@/lib/auth";
 import { ToastProvider } from "@/lib/toast";
+import AppChrome from "@/components/AppChrome";
 import { SITE_URL } from "@/lib/site";
 
 // Manrope: the single geometric sans for the whole site, matching the
@@ -51,9 +50,7 @@ export default function RootLayout({
       <body>
         <ToastProvider>
           <AuthProvider>
-            <SiteHeader />
-            <main>{children}</main>
-            <SiteFooter />
+            <AppChrome>{children}</AppChrome>
           </AuthProvider>
         </ToastProvider>
       </body>

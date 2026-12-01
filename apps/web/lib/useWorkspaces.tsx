@@ -1,21 +1,53 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ApiError, apiGet, type Workspace } from "./api";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { ApiError, apiGet, apiPost, type Workspace } from "./api";
 import { useAuth } from "./auth";
 import { useToast } from "./toast";
 
 /**
- * Shared workspace loading for the billing pages. Fetches GET /workspaces
- * (envelope, unwrapped by apiGet) once the signed-in user is known, and
- * selects the first owned workspace by default. The chosen workspace id
- * is what checkout / trial / status need. Returns null workspaces only
- * when the account truly has none.
+ * Shared workspace state (Module 7). One provider, mounted in the app
+ * shell (app/app/layout.tsx), owns loading + selection for every /app
+ * page — the topbar picker and all pages read the same selected
+ * workspace, instead of each page fetching /workspaces on its own.
+ *
+ * The selection lives only in memory (React context) for the session:
+ * Module 6 removed localStorage on purpose, so nothing is persisted to
+ * browser storage here either.
  *
  * A 401 here is handled centrally (session-expired toast + redirect to
  * /login, see lib/auth.tsx) and is not surfaced as a workspace error.
  */
-export function useWorkspaces() {
+interface WorkspaceContextValue {
+  workspaces: Workspace[];
+  selectedId: string;
+  setSelectedId: (id: string) => void;
+  selected: Workspace | null;
+  loading: boolean;
+  error: string | null;
+  /** Re-fetch GET /workspaces. */
+  refresh: () => Promise<void>;
+  /**
+   * Create a workspace via POST /workspaces, add it to the list and
+   * select it. Throws ApiError on validation failure so the calling
+   * form can show field errors inline.
+   */
+  createWorkspace: (input: {
+    name: string;
+    timezone?: string;
+  }) => Promise<Workspace>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -45,12 +77,54 @@ export function useWorkspaces() {
   }, [user, toast]);
 
   useEffect(() => {
+    if (!user) {
+      setWorkspaces([]);
+      setSelectedId("");
+      setLoading(false);
+      return;
+    }
     void load();
-  }, [load]);
+  }, [user, load]);
+
+  const createWorkspace = useCallback(
+    async (input: { name: string; timezone?: string }) => {
+      const created = await apiPost<Workspace>("/workspaces", {
+        name: input.name,
+        timezone: input.timezone || undefined,
+      });
+      setWorkspaces((prev) => [created, ...prev]);
+      setSelectedId(created.id);
+      toast("success", `Workspace “${created.name}” created.`);
+      return created;
+    },
+    [toast],
+  );
 
   const selected = workspaces.find((w) => w.id === selectedId) ?? null;
 
-  return { workspaces, selectedId, setSelectedId, selected, loading, error };
+  return (
+    <WorkspaceContext.Provider
+      value={{
+        workspaces,
+        selectedId,
+        setSelectedId,
+        selected,
+        loading,
+        error,
+        refresh: load,
+        createWorkspace,
+      }}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+/** The hook every /app page already uses — same shape as before. */
+export function useWorkspaces(): WorkspaceContextValue {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) throw new Error("useWorkspaces must be used inside WorkspaceProvider");
+  return ctx;
 }
 
 /** Workspace picker shared by the billing pages. */

@@ -35,6 +35,10 @@ Route::prefix('v1')->group(function () {
             return $request->user();
         });
         Route::get('/workspaces', [WorkspaceController::class, 'index']);
+        // Customer workspace creation (Module 7): owner creates a
+        // workspace for themselves; throttled so one account cannot
+        // spam workspace creation.
+        Route::post('/workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show']);
 
         // Customer billing (4.7.5): plan catalog.

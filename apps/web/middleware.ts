@@ -10,7 +10,8 @@ import { NextRequest, NextResponse } from "next/server";
  * to /login, see lib/auth.tsx).
  *
  * - /app/* without a cookie → /login?next=<original path>
- * - /login or /register WITH a cookie → /app/billing/plans
+ * - /app with a cookie → /app/dashboard (the landing page)
+ * - /login or /register WITH a cookie → /app/dashboard
  * - Public pages, /robots.txt, /sitemap.xml and static assets are
  *   untouched (they are outside the matcher below).
  */
@@ -20,6 +21,10 @@ export function middleware(request: NextRequest) {
   const hasSession = request.cookies.has(SESSION_COOKIE);
   const { pathname } = request.nextUrl;
 
+  if (pathname === "/app" && hasSession) {
+    return NextResponse.redirect(new URL("/app/dashboard", request.url));
+  }
+
   if (pathname.startsWith("/app") && !hasSession) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -28,7 +33,7 @@ export function middleware(request: NextRequest) {
   }
 
   if ((pathname === "/login" || pathname === "/register") && hasSession) {
-    return NextResponse.redirect(new URL("/app/billing/plans", request.url));
+    return NextResponse.redirect(new URL("/app/dashboard", request.url));
   }
 
   return NextResponse.next();
