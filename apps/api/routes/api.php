@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Ai\AiTextController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\Api\V1\Billing\WorkspaceBillingHistoryController;
 use App\Http\Controllers\Api\V1\Billing\WorkspacePaymentsController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceSubscriptionController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceTrialController;
+use App\Http\Controllers\Api\V1\Content\MediaController;
+use App\Http\Controllers\Api\V1\Content\PostController;
 use App\Http\Controllers\Api\V1\Social\SocialAccountController;
 use App\Http\Controllers\Api\V1\Social\SocialCallbackController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
@@ -72,6 +75,29 @@ Route::prefix('v1')->group(function () {
             Route::post('/{accountId}/disconnect', [SocialAccountController::class, 'disconnect']);
             Route::post('/{accountId}/refresh', [SocialAccountController::class, 'refresh']);
             Route::get('/{accountId}/health', [SocialAccountController::class, 'health']);
+        });
+
+        // Content posts + media (Module 10, docs 6.2/7.2): owner-only,
+        // throttled like billing. Publish/schedule run through
+        // PublishPostJob (database queue); due posts are dispatched by
+        // `php artisan posts:publish-due` (see apps/api/README.md).
+        Route::prefix('/workspaces/{workspacePublicId}/content')->middleware('throttle:10,1')->group(function () {
+            Route::get('/posts', [PostController::class, 'index']);
+            Route::post('/posts', [PostController::class, 'store']);
+            Route::get('/posts/{postId}', [PostController::class, 'show']);
+            Route::post('/posts/{postId}/publish-now', [PostController::class, 'publishNow']);
+            Route::post('/posts/{postId}/schedule', [PostController::class, 'schedule']);
+            Route::post('/posts/{postId}/cancel', [PostController::class, 'cancel']);
+            Route::delete('/posts/{postId}', [PostController::class, 'destroy']);
+            Route::post('/posts/{postId}/retry', [PostController::class, 'retry']);
+            Route::post('/media', [MediaController::class, 'store']);
+        });
+
+        // AI text generation (Module 10, docs 6.1): owner-only, throttled
+        // like billing. Stub driver is dev-only (AI_STUB + local/testing);
+        // OpenAI needs OPENAI_API_KEY or the endpoint answers 422.
+        Route::prefix('/workspaces/{workspacePublicId}/ai')->middleware('throttle:10,1')->group(function () {
+            Route::post('/generate-text', [AiTextController::class, 'generate']);
         });
 
     });

@@ -14,6 +14,11 @@ import { API_BASE_URL, SESSION_COOKIE } from "@/lib/api-server";
  * the client-side envelope unwrapping in lib/api.ts keeps working.
  * Without a cookie the proxy answers 401 itself, without touching
  * Laravel.
+ *
+ * Multipart uploads (Module 10: POST .../content/media) are forwarded
+ * as a raw body with the browser's own `multipart/form-data; boundary`
+ * header — they are NEVER re-encoded as JSON, which would destroy the
+ * file. Every other call still sends JSON exactly as before.
  */
 async function proxy(
   request: NextRequest,
@@ -39,10 +44,21 @@ async function proxy(
     Authorization: `Bearer ${token}`,
   };
 
-  let body: string | undefined;
+  let body: BodyInit | undefined;
   if (request.method !== "GET" && request.method !== "HEAD") {
-    body = await request.text();
-    if (body) headers["Content-Type"] = "application/json";
+    const contentType = request.headers.get("content-type") ?? "";
+    if (contentType.startsWith("multipart/form-data")) {
+      // Media upload: forward the raw multipart body untouched, with
+      // the browser's boundary header. No JSON encoding, no re-parse.
+      body = await request.arrayBuffer();
+      headers["Content-Type"] = contentType;
+    } else {
+      const text = await request.text();
+      if (text) {
+        body = text;
+        headers["Content-Type"] = "application/json";
+      }
+    }
   }
 
   let res: Response;

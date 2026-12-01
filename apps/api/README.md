@@ -1,3 +1,65 @@
+# Socirova API — Module 10 notes (Facebook publisher, docs 6.1/6.2/7.2)
+
+## Scheduling + auto-publish (run these on the host)
+
+Scheduled posts are published by two pieces — neither is registered in
+the Laravel scheduler, because no server cron is assumed:
+
+```bash
+# Every minute (Windows Task Scheduler / Laragon, or cron):
+php artisan posts:publish-due
+# And keep a queue worker running (QUEUE_CONNECTION=database):
+php artisan queue:work
+```
+
+`posts:publish-due` claims due posts (`scheduled`, `scheduled_at <= now`
+UTC) one at a time and dispatches `PublishPostJob`; the job claims each
+target (`pending`/`queued`/`failed` → `publishing`, rows locked) before
+calling any provider, so a second worker or a second dispatch can never
+publish the same target twice. Retry re-runs failed targets only — a
+published target is never re-published.
+
+**Known edge (future work — reconcile step):** if a provider call
+succeeds but the response is lost (timeout after the post went live),
+the target stays `publishing` and is never retried automatically.
+
+## Timezones
+
+`scheduled_at` is stored in UTC. The API accepts ISO 8601 with an
+offset (converted to UTC) or a bare timestamp, which is read in the
+workspace's own timezone (`workspace.timezone`) — never trusted as UTC.
+
+## Facebook publishing
+
+Graph v21.0, stored Page token, decrypted server-side only. Text-only →
+`POST /{page-id}/feed`; one image → `POST /{page-id}/photos` (multipart).
+More than one image: only the **first** image is published and the post
+gets `publish_note` saying so (multi-photo is future work). Other
+providers return an explicit "publishing not supported yet" failure.
+
+## Media storage
+
+Uploads live on the `public` disk under `social-media/{workspacePublicId}/`.
+Production should move this to S3/cloud storage — the stored path shape
+stays the same, only the disk changes.
+
+## AI text
+
+`POST /ai/generate-text` uses the stub driver only when `AI_STUB=true`
+**and** `APP_ENV` is `local`/`testing` (production flag silently OFF);
+otherwise OpenAI (`OPENAI_API_KEY`, model `OPENAI_TEXT_MODEL`, default
+`gpt-4o-mini`). Without a key the endpoint answers 422, never 500.
+A Gemini driver is a later slice — implement `TextGenerator`.
+
+## Entitlements (real counts, not the ledger)
+
+`scheduled_posts.monthly` counts posts created this calendar month and
+`ai_text_credits.monthly` counts `ai_generations` rows this month. These
+are real row counts, but they are NOT the atomic usage ledger from docs
+4.7.6 — concurrent requests could still race past the limit by one.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

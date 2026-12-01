@@ -2,9 +2,14 @@
 
 namespace App\Domain\Social\Contracts;
 
+use App\Domain\Social\Data\PublishResult;
 use App\Domain\Social\Data\SocialProfile;
 use App\Domain\Social\Data\SocialTokens;
+use App\Domain\Social\Exceptions\PublishFailedException;
+use App\Domain\Social\Exceptions\PublishNotSupportedException;
 use App\Domain\Social\Exceptions\SocialProviderException;
+use App\Models\Post;
+use App\Models\SocialAccount;
 
 interface SocialProvider
 {
@@ -44,4 +49,17 @@ interface SocialProvider
      * the local disconnect — the tokens are nulled locally regardless.
      */
     public function revokeToken(string $token): void;
+
+    /**
+     * Publish a post to this provider (Module 10, docs 7.2).
+     *
+     * The account's stored token is decrypted server-side only and is
+     * never logged or returned. The base driver throws
+     * PublishNotSupportedException — only providers with a real publish
+     * implementation (Facebook, test) override this.
+     *
+     * @throws PublishNotSupportedException when publishing is not built for this provider.
+     * @throws PublishFailedException on any provider-side publish failure.
+     */
+    public function publish(SocialAccount $account, Post $post): PublishResult;
 }
