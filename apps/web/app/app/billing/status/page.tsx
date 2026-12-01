@@ -15,8 +15,14 @@ import {
   type SubscriptionResponse,
 } from "@/lib/api";
 import { useRequireLogin } from "@/lib/auth";
+import {
+  featureLabel,
+  formatDate,
+  formatEntitlementValue,
+} from "@/lib/entitlements";
 import { useToast } from "@/lib/toast";
 import { useWorkspaces, WorkspacePicker } from "@/lib/useWorkspaces";
+import CreateWorkspaceForm from "@/components/CreateWorkspaceForm";
 
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLLS = 20; // ~60 seconds
@@ -205,18 +211,20 @@ function StatusContent() {
     }
   }
 
-  if (!user) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Checking your login…</p>;
-  if (wsLoading) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6">Loading…</p>;
-  if (wsError) return <p className="mx-auto max-w-6xl px-4 py-12 sm:px-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
+  if (!user) return <p className="py-8 text-center text-sm font-bold text-plum-mid">Checking your login…</p>;
+  if (wsLoading) return <p className="py-8 text-center text-sm font-bold text-plum-mid">Loading…</p>;
+  if (wsError) return <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
 
   if (workspaces.length === 0) {
     return (
-      <>
+      <div className="space-y-6">
         <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Payment status</h1>
-        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
-          No workspace found — create one in the admin panel first.
+        <p className="text-sm font-bold text-plum-mid">
+          Payment status needs a workspace — create one below, then check
+          again.
         </p>
-      </>
+        <CreateWorkspaceForm />
+      </div>
     );
   }
 
@@ -225,7 +233,7 @@ function StatusContent() {
     : undefined;
 
   return (
-    <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <section className="space-y-6">
       <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Payment status</h1>
       <p className="rounded-[20px] bg-lilac-deep/70 px-5 py-4 text-sm font-bold text-plum-dark" role="alert">
         A redirect back here is not proof of payment — the status below comes
@@ -284,25 +292,24 @@ function StatusContent() {
           <p>Reference: {subscription.reference}</p>
           {subscription.current_period_starts_at && (
             <p>
-              Current period: {subscription.current_period_starts_at} →{" "}
-              {subscription.current_period_ends_at ?? "—"}
+              Current period: {formatDate(subscription.current_period_starts_at)} →{" "}
+              {formatDate(subscription.current_period_ends_at)}
             </p>
           )}
           {subscription.trial_ends_at && (
-            <p>Trial ends: {subscription.trial_ends_at}</p>
+            <p>Trial ends: {formatDate(subscription.trial_ends_at)}</p>
           )}
           {subscription.entitlements.length > 0 && (
-            <ul>
-              {subscription.entitlements.map((e) => (
-                <li key={e.feature_key}>
-                  {e.feature_key}:{" "}
-                  {!e.is_enabled
-                    ? "Disabled"
-                    : e.limit_value !== null
-                      ? `Limit ${e.limit_value}`
-                      : "Enabled"}
-                </li>
-              ))}
+            <ul className="mt-2 space-y-1 text-sm font-medium text-plum-mid">
+              {subscription.entitlements.map((e) => {
+                const value = formatEntitlementValue(e);
+                return (
+                  <li key={e.feature_key} className={value === null ? "line-through opacity-60" : ""}>
+                    {featureLabel(e.feature_key)}
+                    {value !== null ? `: ${value}` : " — not included"}
+                  </li>
+                );
+              })}
             </ul>
           )}
           <p>
@@ -365,7 +372,7 @@ function StatusContent() {
                 <td>{formatMoney(p.amount_minor, p.currency)}</td>
                 <td>{p.status}</td>
                 <td>{p.fulfillment_status}</td>
-                <td>{p.created_at ?? "—"}</td>
+                <td>{formatDate(p.created_at)}</td>
               </tr>
             ))}
           </tbody>

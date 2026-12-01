@@ -18,10 +18,10 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
 
   // Only ever redirect back inside the app — anything else falls back
-  // to the billing plans page (no open redirect).
+  // to the dashboard (no open redirect).
   const rawNext = searchParams.get("next");
   const next =
-    rawNext && rawNext.startsWith("/app/") ? rawNext : "/app/billing/plans";
+    rawNext && rawNext.startsWith("/app/") ? rawNext : "/app/dashboard";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

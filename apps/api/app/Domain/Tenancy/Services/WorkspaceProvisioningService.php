@@ -12,7 +12,13 @@ use InvalidArgumentException;
 
 final class WorkspaceProvisioningService
 {
-    public function create(User $owner, string $name, string $timezone = 'UTC'): Workspace {
+    /**
+     * Create a workspace owned by $owner. When $slug is given it is used
+     * as-is (callers validate uniqueness first); otherwise a slug is
+     * derived from the name and suffixed with part of the public id, so
+     * two workspaces with the same name never collide.
+     */
+    public function create(User $owner, string $name, string $timezone = 'UTC', ?string $slug = null): Workspace {
         $name = trim($name);
 
         if ($name === '') {
@@ -27,10 +33,9 @@ final class WorkspaceProvisioningService
             );
         }
 
-        return DB::transaction(function () use ($owner, $name, $timezone): Workspace {
+        return DB::transaction(function () use ($owner, $name, $timezone, $slug): Workspace {
             $publicId = (string) Str::ulid();
-            $baseSlug = Str::slug($name) ?: 'workspace';
-            $slug = Str::substr($baseSlug, 0, 140) . '-' . Str::lower(Str::substr($publicId, -10));
+            $slug ??= Str::substr(Str::slug($name) ?: 'workspace', 0, 140) . '-' . Str::lower(Str::substr($publicId, -10));
 
             $workspace = new Workspace([
                 'name' => $name,

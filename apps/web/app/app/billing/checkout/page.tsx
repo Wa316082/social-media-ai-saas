@@ -15,6 +15,7 @@ import {
 import { useRequireLogin } from "@/lib/auth";
 import { useToast } from "@/lib/toast";
 import { useWorkspaces, WorkspacePicker } from "@/lib/useWorkspaces";
+import CreateWorkspaceForm from "@/components/CreateWorkspaceForm";
 
 function CheckoutContent() {
   const user = useRequireLogin();
@@ -113,38 +114,40 @@ function CheckoutContent() {
     }
   }
 
-  if (!user) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Checking your login…</p>;
-  if (wsLoading) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6">Loading…</p>;
-  if (wsError) return <p className="mx-auto max-w-3xl px-4 py-12 sm:px-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
+  if (!user) return <p className="py-8 text-center text-sm font-bold text-plum-mid">Checking your login…</p>;
+  if (wsLoading) return <p className="py-8 text-center text-sm font-bold text-plum-mid">Loading…</p>;
+  if (wsError) return <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{wsError}</p>;
 
   if (!planPriceIdParam || !Number.isInteger(planPriceId)) {
     return (
-      <>
+      <div className="space-y-4">
         <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
         <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">No plan price was selected.</p>
-        <p>
-          <Link href="/app/billing/plans">Choose a plan first</Link>.
+        <p className="text-sm font-medium text-plum-mid">
+          <Link href="/app/billing/plans" className="font-bold text-purple underline">Choose a plan first</Link>.
         </p>
-      </>
+      </div>
     );
   }
 
   if (workspaces.length === 0) {
     return (
-      <>
+      <div className="space-y-6">
         <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
-        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
-          No workspace found — create one in the admin panel first.
+        <p className="text-sm font-bold text-plum-mid">
+          Checkout needs a workspace to bill — create one below, then come
+          back to choose a plan.
         </p>
-        <p>
-          <Link href="/app/billing/plans">Back to plans</Link>
+        <CreateWorkspaceForm />
+        <p className="text-sm font-medium text-plum-mid">
+          <Link href="/app/billing/plans" className="font-bold text-purple underline">Back to plans</Link>
         </p>
-      </>
+      </div>
     );
   }
 
   return (
-    <section className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+    <section className="mx-auto max-w-3xl">
       <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Checkout</h1>
       {planName && (
         <p>
