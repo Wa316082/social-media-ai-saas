@@ -25,6 +25,8 @@ final class PostPresenter
             'published_at' => $post->published_at?->toIso8601String(),
             'media' => array_values((array) ($post->media ?? [])),
             'ai_generation_id' => $post->ai_generation_id,
+            'campaign_id' => $post->campaign_id,
+            'approved_at' => $post->approved_at?->toIso8601String(),
             'error' => $post->error,
             'publish_note' => $post->publish_note,
             'created_at' => $post->created_at?->toIso8601String(),

@@ -97,6 +97,15 @@ final class PostController extends Controller
     {
         $post = $this->workspacePost($request, $workspacePublicId, $postId);
 
+        // Campaign drafts publish only after manual approval (Module 11
+        // Phase 1). Hand-written composer posts have no campaign_id and
+        // are unaffected.
+        if ($post->campaign_id !== null && $post->approved_at === null) {
+            throw ValidationException::withMessages([
+                'status' => ['Approve this post first'],
+            ]);
+        }
+
         if (in_array($post->status, [Post::STATUS_QUEUED, Post::STATUS_PUBLISHING, Post::STATUS_PUBLISHED], true)) {
             throw ValidationException::withMessages([
                 'status' => ["A post with status {$post->status} cannot be published now."],
