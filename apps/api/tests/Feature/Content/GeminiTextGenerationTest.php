@@ -219,6 +219,8 @@ class GeminiTextGenerationTest extends TestCase
 
         $res->assertStatus(502);
         $this->assertStringContainsString('GEMINI_API_KEY', json_encode($res->json()));
+        // Google's own wording is passed through, not swallowed.
+        $this->assertStringContainsString('API key not valid.', json_encode($res->json()));
         // The bad key must never leak into the response.
         $this->assertStringNotContainsString('bad-key', json_encode($res->json()));
 
@@ -317,6 +319,60 @@ class GeminiTextGenerationTest extends TestCase
         Http::assertNotSent(function ($request) {
             return str_contains($request->url(), 'api.openai.com');
         });
+    }
+
+    public function test_gemini_model_not_found_names_the_model_and_googles_message(): void
+    {
+        config()->set('ai.gemini.api_key', 'test-gemini-key');
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'error' => ['code' => 404, 'message' => 'models/gemini-3.8-flash is not found for API version v1beta.', 'status' => 'NOT_FOUND'],
+            ], 404),
+        ]);
+
+        [$owner, $workspace] = $this->createWorkspace();
+        $this->createSubscription($workspace);
+
+        $res = $this->actingAs($owner)->postJson($this->generateUrl($workspace), [
+            'prompt' => 'Hello',
+        ]);
+
+        $res->assertStatus(502);
+        $body = json_encode($res->json());
+        $this->assertStringContainsString('not found', $body);
+        $this->assertStringContainsString('gemini-3.8-flash', $body);
+        $this->assertStringContainsString('not found for API version', $body);
+        $this->assertStringNotContainsString('test-gemini-key', $body);
+
+        $generation = AiGeneration::query()->firstOrFail();
+        $this->assertSame('gemini', $generation->provider);
+        $this->assertSame('failed', $generation->status);
+    }
+
+    public function test_gemini_server_error_is_reported_as_temporary(): void
+    {
+        config()->set('ai.gemini.api_key', 'test-gemini-key');
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'error' => ['code' => 503, 'message' => 'The service is currently unavailable.', 'status' => 'UNAVAILABLE'],
+            ], 503),
+        ]);
+
+        [$owner, $workspace] = $this->createWorkspace();
+        $this->createSubscription($workspace);
+
+        $res = $this->actingAs($owner)->postJson($this->generateUrl($workspace), [
+            'prompt' => 'Hello',
+        ]);
+
+        $res->assertStatus(502);
+        $body = json_encode($res->json());
+        $this->assertStringContainsString('temporary server error', $body);
+        $this->assertStringContainsString('503', $body);
+        $this->assertStringContainsString('currently unavailable', $body);
+
+        $generation = AiGeneration::query()->firstOrFail();
+        $this->assertSame('failed', $generation->status);
     }
 
     public function test_gemini_generation_counts_toward_monthly_credit(): void

@@ -4,7 +4,9 @@ namespace App\Domain\AI\Drivers;
 
 use App\Domain\AI\Contracts\TextGenerator;
 use App\Domain\AI\Exceptions\AiProviderException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -18,6 +20,14 @@ use Throwable;
  * projects. gemini-2.5-flash is NOT the default: it is deprecated
  * (requests route to gemini-3.5-flash-lite from 2026-12-01) and
  * restricted to users who actively used the 2.5 models before.
+ *
+ * Error passthrough (2026-12-02 fix): Google's real reply is no
+ * longer swallowed. A 404 names the model and points at the model
+ * list, a Google 5xx is reported as temporary, and any other
+ * failure carries Google's own error.message. Every failure is
+ * also logged to storage/logs/laravel.log (status + Google's
+ * message only — never the API key or the prompt) so the cause can
+ * be read from the server without a curl test.
  */
 final class GeminiTextGenerator implements TextGenerator
 {
@@ -73,22 +83,65 @@ final class GeminiTextGenerator implements TextGenerator
                         'maxOutputTokens' => $maxTokens,
                     ],
                 ]);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            Log::warning('Gemini generateContent request failed', [
+                'model' => $this->model,
+                'error' => $e->getMessage(),
+            ]);
+
             throw AiProviderException::short('The AI provider did not answer the request.');
         }
 
-        if ($response->status() === 429) {
+        if ($response->successful()) {
+            return $this->parseSuccess($response);
+        }
+
+        $status = $response->status();
+        $googleMessage = $this->googleMessage($response);
+        $googleStatus = $response->json('error.status');
+
+        Log::warning('Gemini generateContent failed', [
+            'status' => $status,
+            'model' => $this->model,
+            'error_status' => is_string($googleStatus) ? $googleStatus : null,
+            'error_message' => $googleMessage,
+        ]);
+
+        if ($status === 429) {
             throw AiProviderException::rateLimited('Gemini free-tier limit reached — wait a minute and try again.');
         }
 
-        if (in_array($response->status(), [400, 401, 403], true)) {
-            throw AiProviderException::short('Gemini rejected the request — check GEMINI_API_KEY / GEMINI_TEXT_MODEL.');
+        if (in_array($status, [400, 401, 403], true)) {
+            throw AiProviderException::short(
+                'Gemini rejected the request — check GEMINI_API_KEY / GEMINI_TEXT_MODEL.'
+                .($googleMessage !== null ? " Google said: {$googleMessage}" : '')
+            );
         }
 
-        if (!$response->successful()) {
-            throw AiProviderException::short('The AI provider rejected the request.');
+        if ($status === 404) {
+            throw AiProviderException::short(
+                $googleMessage !== null
+                    ? "Gemini: model '{$this->model}' not found — {$googleMessage}"
+                    : "Gemini: model '{$this->model}' was not found for this API key — check GEMINI_TEXT_MODEL against the models your key can use, or try gemini-3.5-flash-lite."
+            );
         }
 
+        if (in_array($status, [500, 502, 503, 504], true)) {
+            throw AiProviderException::short(
+                "Gemini returned a temporary server error (HTTP {$status}) — try Generate again in a minute."
+                .($googleMessage !== null ? " Google said: {$googleMessage}" : '')
+            );
+        }
+
+        throw AiProviderException::short(
+            "Gemini rejected the request (HTTP {$status})"
+            .($googleMessage !== null ? ": {$googleMessage}" : '.')
+        );
+    }
+
+    /** @return array{text: string, model: string, tokens: int|null} */
+    private function parseSuccess(Response $response): array
+    {
         $parts = $response->json('candidates.0.content.parts') ?? [];
         $text = '';
 
@@ -116,5 +169,33 @@ final class GeminiTextGenerator implements TextGenerator
             'model' => $this->model,
             'tokens' => $tokens,
         ];
+    }
+
+    /**
+     * Google's error.message from the response body, sanitised:
+     * single-line and capped so the user-facing message (truncated
+     * to 200 chars by AiProviderException) stays readable. Returns
+     * null when Google sent no message, or when the message somehow
+     * contains the API key — the key must never reach a response.
+     */
+    private function googleMessage(Response $response): ?string
+    {
+        $message = $response->json('error.message');
+
+        if (!is_string($message) || trim($message) === '') {
+            return null;
+        }
+
+        $message = (string) preg_replace('/\s+/', ' ', trim($message));
+
+        if ($message === '') {
+            return null;
+        }
+
+        if ($this->apiKey !== '' && str_contains($message, $this->apiKey)) {
+            return null;
+        }
+
+        return mb_substr($message, 0, 90);
     }
 }

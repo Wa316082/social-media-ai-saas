@@ -26,17 +26,24 @@ use App\Http\Controllers\Api\V1\HealthController;
 Route::prefix('v1')->group(function () {
 
     Route::get('/health', HealthController::class);
+
+    // Customer auth (4.7.5): register issues no token — sign in here after.
     Route::middleware('throttle:5,1')->group(function () {
         Route::post('/auth/register', RegisterController::class);
         Route::post('/auth/login', LoginController::class);
     });
 
     Route::middleware('auth:sanctum')->group(function () {
+        // Logout (Module 6): revokes only the current token. Throttled so
+        // a signed-in client cannot hammer token deletion.
         Route::post('/auth/logout', LogoutController::class)->middleware('throttle:10,1');
         Route::get('/user', function (Request $request) {
             return $request->user();
         });
         Route::get('/workspaces', [WorkspaceController::class, 'index']);
+        // Customer workspace creation (Module 7): owner creates a
+        // workspace for themselves; throttled so one account cannot
+        // spam workspace creation.
         Route::post('/workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show']);
 
@@ -56,6 +63,10 @@ Route::prefix('v1')->group(function () {
             Route::get('/receipts/{invoiceNumber}', [WorkspaceBillingHistoryController::class, 'receipt']);
         });
 
+        // Customer social accounts (Module 9, docs Phase 7.1): owner-only,
+        // throttled like billing. The OAuth callback itself lives outside
+        // auth:sanctum below — the browser arrives from the provider and
+        // the encrypted state is the only trust there.
         Route::prefix('/workspaces/{workspacePublicId}/social-accounts')->middleware('throttle:10,1')->group(function () {
             Route::get('/', [SocialAccountController::class, 'index']);
             Route::post('/{provider}/connect', [SocialAccountController::class, 'connect']);
@@ -82,6 +93,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/media', [MediaController::class, 'store']);
         });
 
+        // AI text generation (Module 10, docs 6.1): owner-only, throttled
+        // like billing. Stub driver is dev-only (AI_STUB + local/testing);
+        // OpenAI needs OPENAI_API_KEY or the endpoint answers 422.
         Route::prefix('/workspaces/{workspacePublicId}/ai')->middleware('throttle:10,1')->group(function () {
             Route::post('/generate-text', [AiTextController::class, 'generate']);
         });

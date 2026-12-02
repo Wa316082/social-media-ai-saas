@@ -21,11 +21,14 @@ const NAV = [
   { href: "/app/dashboard", label: "Dashboard" },
   { href: "/app/accounts", label: "Social Accounts" },
   { href: "/app/content", label: "Content" },
+  { href: "/app/campaigns", label: "Campaigns" },
+  { href: "/app/business", label: "Business" },
   { href: "/app/billing/plans", label: "Billing" },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/app/billing/plans") return pathname.startsWith("/app/billing");
+  if (href === "/app/campaigns") return pathname.startsWith("/app/campaigns");
   return pathname === href;
 }
 
