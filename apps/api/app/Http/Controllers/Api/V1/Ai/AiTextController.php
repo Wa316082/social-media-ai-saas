@@ -12,13 +12,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * AI text generation (Module 10, docs 6.1). Owner-only.
+ * AI text generation (Module 10, docs 6.1; Gemini driver Module 10.1).
+ * Owner-only.
  *
- * Response (under data): {text, generation_id, provider: "stub"|"openai",
- * is_test, model}. When no driver is configured the service throws a
- * validation error → 422 "AI text generation is not configured" (never
- * a 500). A provider failure is recorded as a failed generation and
- * answers 502.
+ * Response (under data): {text, generation_id, provider:
+ * "stub"|"gemini"|"openai", is_test, model}. When no driver is
+ * configured the service throws a validation error → 422 "AI text
+ * generation is not configured" (never a 500). A provider failure is
+ * recorded as a failed generation and answers 502 — except a Gemini
+ * free-tier 429, which answers 429 (see AiProviderException::$status).
  */
 final class AiTextController extends Controller
 {
@@ -51,7 +53,7 @@ final class AiTextController extends Controller
                 $data['length'] ?? 'medium',
             );
         } catch (AiProviderException $e) {
-            return ApiResponse::error($e->getMessage(), 502);
+            return ApiResponse::error($e->getMessage(), $e->status);
         }
 
         return ApiResponse::success([
