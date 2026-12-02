@@ -8,13 +8,13 @@
     "start": "next start --port 3000"
   },
   "dependencies": {
-    "@tailwindcss/postcss": "^4.3.5",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",

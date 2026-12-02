@@ -41,7 +41,6 @@ final class AiTextController extends Controller
             'length' => ['nullable', 'string', 'in:short,medium'],
         ]);
 
-        // Monthly AI credit check (real row count — see MonthlyUsageGuard).
         $this->usage->checkAiTextCredits($workspace);
 
         try {
