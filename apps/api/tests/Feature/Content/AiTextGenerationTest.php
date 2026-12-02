@@ -195,6 +195,12 @@ class AiTextGenerationTest extends TestCase
         ]);
 
         $res->assertStatus(502);
+        // Module 11 slice 2: OpenAI's own message is surfaced, not
+        // swallowed into the old generic "provider rejected" line.
+        $body = json_encode($res->json());
+        $this->assertStringContainsString('boom', $body);
+        $this->assertStringContainsString('temporary server error', $body);
+        $this->assertStringNotContainsString('The AI provider rejected the request.', $body);
         $generation = AiGeneration::query()->firstOrFail();
         $this->assertSame('failed', $generation->status);
         $this->assertNull($generation->result_text);

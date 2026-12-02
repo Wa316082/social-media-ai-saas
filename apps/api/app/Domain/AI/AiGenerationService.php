@@ -7,6 +7,7 @@ use App\Domain\AI\Drivers\OpenAiTextGenerator;
 use App\Domain\AI\Drivers\StubTextGenerator;
 use App\Domain\AI\Exceptions\AiProviderException;
 use App\Models\AiGeneration;
+use App\Models\BusinessProfile;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\AiStub;
@@ -51,7 +52,12 @@ final class AiGenerationService
         }
 
         try {
-            $result = $driver->generate($prompt, $tone, $length);
+            // Business profile (Module 11 slice 1): when the workspace
+            // has one, its brand facts are prepended to the prompt the
+            // DRIVER sees, so the user only ever types the subject.
+            // The ai_generations row below still stores the user's
+            // ORIGINAL prompt — the enriched prompt is never persisted.
+            $result = $driver->generate($this->withBusinessContext($workspace, $prompt), $tone, $length);
         } catch (Throwable $e) {
             AiGeneration::create([
                 'workspace_id' => $workspace->getKey(),
@@ -93,5 +99,42 @@ final class AiGenerationService
             'is_test' => $isTest,
             'model' => $result['model'] ?? null,
         ];
+    }
+
+    /**
+     * Prepend the workspace's business profile to the prompt, as one
+     * compact context block. Only fields the user actually filled in
+     * are included; with no profile (or an all-empty one) the prompt
+     * is returned untouched, so generation works exactly as before.
+     */
+    private function withBusinessContext(Workspace $workspace, string $prompt): string
+    {
+        $profile = BusinessProfile::query()
+            ->where('workspace_id', $workspace->getKey())
+            ->first();
+
+        if ($profile === null) {
+            return $prompt;
+        }
+
+        $parts = [];
+        foreach ([
+            'Name' => $profile->business_name,
+            'About' => $profile->description,
+            'Tone' => $profile->tone,
+            'Audience' => $profile->target_audience,
+        ] as $label => $value) {
+            if (is_string($value) && trim($value) !== '') {
+                // Values may already end in a period — strip it so the
+                // ". " join below never produces "pastries..".
+                $parts[] = "{$label}: ".rtrim(trim($value), '.');
+            }
+        }
+
+        if ($parts === []) {
+            return $prompt;
+        }
+
+        return 'Business context — '.implode('. ', $parts).".\n\n".$prompt;
     }
 }

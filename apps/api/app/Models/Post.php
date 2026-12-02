@@ -43,6 +43,8 @@ class Post extends Model
         'published_at',
         'media',
         'ai_generation_id',
+        'campaign_id',
+        'approved_at',
         'error',
         'publish_note',
     ];
@@ -53,6 +55,7 @@ class Post extends Model
             'media' => 'array',
             'scheduled_at' => 'datetime',
             'published_at' => 'datetime',
+            'approved_at' => 'datetime',
         ];
     }
 
@@ -81,6 +84,11 @@ class Post extends Model
     public function generation(): BelongsTo
     {
         return $this->belongsTo(AiGeneration::class, 'ai_generation_id');
+    }
+
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(Campaign::class);
     }
 
     /** Image entries from the media JSON (kind === 'image'). */
