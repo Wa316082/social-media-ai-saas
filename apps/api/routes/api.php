@@ -30,69 +30,86 @@ Route::prefix('v1')->group(function () {
     Route::get('/health', HealthController::class);
 
     // Customer auth (4.7.5): register issues no token — sign in here after.
-    Route::middleware('throttle:5,1')->group(function () {
+    // Named limiter `auth`: 5/min per IP, register + login share one
+    // bucket (same brute-force protection `throttle:5,1` gave before).
+    Route::middleware('throttle:auth')->group(function () {
         Route::post('/auth/register', RegisterController::class);
         Route::post('/auth/login', LoginController::class);
     });
 
     Route::middleware('auth:sanctum')->group(function () {
-        // Logout (Module 6): revokes only the current token. Throttled so
-        // a signed-in client cannot hammer token deletion.
-        Route::post('/auth/logout', LogoutController::class)->middleware('throttle:10,1');
+        // Logout (Module 6): revokes only the current token. Write
+        // limiter, so a signed-in client cannot hammer token deletion.
+        Route::post('/auth/logout', LogoutController::class)->middleware('throttle:api-write');
         Route::get('/user', function (Request $request) {
             return $request->user();
-        });
-        Route::get('/workspaces', [WorkspaceController::class, 'index']);
+        })->middleware('throttle:api-read');
+        Route::get('/workspaces', [WorkspaceController::class, 'index'])->middleware('throttle:api-read');
         // Customer workspace creation (Module 7): owner creates a
-        // workspace for themselves; throttled so one account cannot
+        // workspace for themselves; write limiter so one account cannot
         // spam workspace creation.
-        Route::post('/workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:10,1');
-        Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show']);
+        Route::post('/workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:api-write');
+        Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])->middleware('throttle:api-read');
 
         // Customer billing (4.7.5): plan catalog.
-        Route::get('/billing/plans', PublicPlanCatalogController::class);
+        Route::get('/billing/plans', PublicPlanCatalogController::class)->middleware('throttle:api-read');
 
-        // SslCommerz Checkout Route
-        Route::prefix('/workspaces/{workspacePublicId}/billing')->middleware('throttle:10,1')->group(function () {
-            Route::post('/sslcommerz/checkout', SslCommerzCheckoutController::class);
-            Route::post('/renewals/checkout', SslCommerzRenewalCheckoutController::class);
-            // Dev-only test payment (Module 8): 404s when test mode is off.
-            Route::post('/test-pay', TestPaymentController::class);
-            Route::get('/subscription', [WorkspaceSubscriptionController::class, 'show']);
-            Route::get('/payments', [WorkspacePaymentsController::class, 'index']);
-            Route::post('/trial', [WorkspaceTrialController::class, 'store']);
-            Route::get('/history', [WorkspaceBillingHistoryController::class, 'index']);
-            Route::get('/receipts/{invoiceNumber}', [WorkspaceBillingHistoryController::class, 'receipt']);
+        // SslCommerz Checkout Route. Reads and writes are separate
+        // named limiters: the billing status page polls subscription +
+        // payments every 3s (40/min against one route), so the reads
+        // must never share a bucket with the writes.
+        Route::prefix('/workspaces/{workspacePublicId}/billing')->group(function () {
+            Route::middleware('throttle:api-write')->group(function () {
+                Route::post('/sslcommerz/checkout', SslCommerzCheckoutController::class);
+                Route::post('/renewals/checkout', SslCommerzRenewalCheckoutController::class);
+                // Dev-only test payment (Module 8): 404s when test mode is off.
+                Route::post('/test-pay', TestPaymentController::class);
+                Route::post('/trial', [WorkspaceTrialController::class, 'store']);
+            });
+            Route::middleware('throttle:api-read')->group(function () {
+                Route::get('/subscription', [WorkspaceSubscriptionController::class, 'show']);
+                Route::get('/payments', [WorkspacePaymentsController::class, 'index']);
+                Route::get('/history', [WorkspaceBillingHistoryController::class, 'index']);
+                Route::get('/receipts/{invoiceNumber}', [WorkspaceBillingHistoryController::class, 'receipt']);
+            });
         });
 
-        // Customer social accounts (Module 9, docs Phase 7.1): owner-only,
-        // throttled like billing. The OAuth callback itself lives outside
-        // auth:sanctum below — the browser arrives from the provider and
-        // the encrypted state is the only trust there.
-        Route::prefix('/workspaces/{workspacePublicId}/social-accounts')->middleware('throttle:10,1')->group(function () {
-            Route::get('/', [SocialAccountController::class, 'index']);
-            Route::post('/{provider}/connect', [SocialAccountController::class, 'connect']);
-            Route::get('/{provider}/pages', [SocialAccountController::class, 'pages']);
-            Route::post('/{provider}/finalize', [SocialAccountController::class, 'finalize']);
-            Route::post('/{accountId}/disconnect', [SocialAccountController::class, 'disconnect']);
-            Route::post('/{accountId}/refresh', [SocialAccountController::class, 'refresh']);
-            Route::get('/{accountId}/health', [SocialAccountController::class, 'health']);
+        // Customer social accounts (Module 9, docs Phase 7.1): owner-only.
+        // The OAuth callback itself lives outside auth:sanctum below —
+        // the browser arrives from the provider and the encrypted state
+        // is the only trust there.
+        Route::prefix('/workspaces/{workspacePublicId}/social-accounts')->group(function () {
+            Route::middleware('throttle:api-write')->group(function () {
+                Route::post('/{provider}/connect', [SocialAccountController::class, 'connect']);
+                Route::post('/{provider}/finalize', [SocialAccountController::class, 'finalize']);
+                Route::post('/{accountId}/disconnect', [SocialAccountController::class, 'disconnect']);
+                Route::post('/{accountId}/refresh', [SocialAccountController::class, 'refresh']);
+            });
+            Route::middleware('throttle:api-read')->group(function () {
+                Route::get('/', [SocialAccountController::class, 'index']);
+                Route::get('/{provider}/pages', [SocialAccountController::class, 'pages']);
+                Route::get('/{accountId}/health', [SocialAccountController::class, 'health']);
+            });
         });
 
-        // Content posts + media (Module 10, docs 6.2/7.2): owner-only,
-        // throttled like billing. Publish/schedule run through
-        // PublishPostJob (database queue); due posts are dispatched by
-        // `php artisan posts:publish-due` (see apps/api/README.md).
-        Route::prefix('/workspaces/{workspacePublicId}/content')->middleware('throttle:10,1')->group(function () {
-            Route::get('/posts', [PostController::class, 'index']);
-            Route::post('/posts', [PostController::class, 'store']);
-            Route::get('/posts/{postId}', [PostController::class, 'show']);
-            Route::post('/posts/{postId}/publish-now', [PostController::class, 'publishNow']);
-            Route::post('/posts/{postId}/schedule', [PostController::class, 'schedule']);
-            Route::post('/posts/{postId}/cancel', [PostController::class, 'cancel']);
-            Route::delete('/posts/{postId}', [PostController::class, 'destroy']);
-            Route::post('/posts/{postId}/retry', [PostController::class, 'retry']);
-            Route::post('/media', [MediaController::class, 'store']);
+        // Content posts + media (Module 10, docs 6.2/7.2): owner-only.
+        // Publish/schedule run through PublishPostJob (database queue);
+        // due posts are dispatched by `php artisan posts:publish-due`
+        // (see apps/api/README.md).
+        Route::prefix('/workspaces/{workspacePublicId}/content')->group(function () {
+            Route::middleware('throttle:api-write')->group(function () {
+                Route::post('/posts', [PostController::class, 'store']);
+                Route::post('/posts/{postId}/publish-now', [PostController::class, 'publishNow']);
+                Route::post('/posts/{postId}/schedule', [PostController::class, 'schedule']);
+                Route::post('/posts/{postId}/cancel', [PostController::class, 'cancel']);
+                Route::delete('/posts/{postId}', [PostController::class, 'destroy']);
+                Route::post('/posts/{postId}/retry', [PostController::class, 'retry']);
+                Route::post('/media', [MediaController::class, 'store']);
+            });
+            Route::middleware('throttle:api-read')->group(function () {
+                Route::get('/posts', [PostController::class, 'index']);
+                Route::get('/posts/{postId}', [PostController::class, 'show']);
+            });
         });
 
         // Campaigns (Module 11 Phase 1): create, generate drafts via
@@ -113,7 +130,7 @@ Route::prefix('v1')->group(function () {
         // AI text generation (Module 10, docs 6.1): owner-only, throttled
         // like billing. Stub driver is dev-only (AI_STUB + local/testing);
         // OpenAI needs OPENAI_API_KEY or the endpoint answers 422.
-        Route::prefix('/workspaces/{workspacePublicId}/ai')->middleware('throttle:10,1')->group(function () {
+        Route::prefix('/workspaces/{workspacePublicId}/ai')->middleware('throttle:api-write')->group(function () {
             Route::post('/generate-text', [AiTextController::class, 'generate']);
         });
 
@@ -130,11 +147,13 @@ Route::prefix('v1')->group(function () {
     // Social OAuth callback (Module 9): no auth:sanctum — see
     // SocialCallbackController. The redirect URI registered in each
     // provider app is {APP_URL}/api/v1/social-accounts/callback/{provider}.
+    // Named limiter `oauth-callback`: 30/min per IP, as before.
     Route::get('/social-accounts/callback/{provider}', SocialCallbackController::class)
-        ->middleware('throttle:30,1');
+        ->middleware('throttle:oauth-callback');
 
-    // SslCommerz Callback Routes
-    Route::prefix('billing/sslcommerz')->middleware('throttle:120,1')->group(function () {
+    // SslCommerz Callback Routes. Named limiter `sslcommerz`: 120/min
+    // per IP, as before — the provider's servers retry IPN delivery.
+    Route::prefix('billing/sslcommerz')->middleware('throttle:sslcommerz')->group(function () {
         Route::post('/ipn', [SslCommerzCallbackController::class, 'ipn']);
         Route::match(['get', 'post'], '/success', [SslCommerzCallbackController::class, 'success']);
         Route::match(['get', 'post'], '/fail', [SslCommerzCallbackController::class, 'fail']);
