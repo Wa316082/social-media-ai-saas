@@ -8,7 +8,7 @@ namespace App\Support;
  * Mirrors App\Support\TestPayments exactly: ON only when the AI_STUB
  * flag is true AND the app runs in `local` or `testing`. A true flag
  * in production is silently OFF — the stub can never answer there,
- * and without an OpenAI key the endpoint answers 422 instead.
+ * and without a Gemini or OpenAI key the endpoint answers 422 instead.
  */
 final class AiStub
 {

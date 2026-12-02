@@ -45,11 +45,24 @@ stays the same, only the disk changes.
 
 ## AI text
 
-`POST /ai/generate-text` uses the stub driver only when `AI_STUB=true`
-**and** `APP_ENV` is `local`/`testing` (production flag silently OFF);
-otherwise OpenAI (`OPENAI_API_KEY`, model `OPENAI_TEXT_MODEL`, default
-`gpt-4o-mini`). Without a key the endpoint answers 422, never 500.
-A Gemini driver is a later slice — implement `TextGenerator`.
+`POST /ai/generate-text` resolves drivers in this order: the stub when
+`AI_STUB=true` **and** `APP_ENV` is `local`/`testing` (production flag
+silently OFF); else Gemini when `GEMINI_API_KEY` is set (model
+`GEMINI_TEXT_MODEL`, default `gemini-3.8-flash`); else OpenAI
+(`OPENAI_API_KEY`, model `OPENAI_TEXT_MODEL`, default `gpt-4o-mini`).
+Without any key the endpoint answers 422, never 500. A provider
+failure answers 502 — except a Gemini 429 (free-tier quota), which
+answers 429.
+
+Gemini is the free tier: get a key at Google AI Studio
+(aistudio.google.com), no credit card, and set `AI_STUB=false` — while
+the stub is on it always wins. `gemini-3.8-flash` is the current
+free-tier Flash model (verified 2026-12-02; `gemini-2.5-flash` is
+deprecated and restricted to existing users). Exact per-project limits
+are shown in AI Studio — Google no longer publishes per-model numbers;
+recent reports put Flash around 5 requests/minute and ~20/day, so
+expect 429s on heavy testing. Free-tier prompts may be used by Google
+to improve its products — don't send private customer data.
 
 ## Entitlements (real counts, not the ledger)
 

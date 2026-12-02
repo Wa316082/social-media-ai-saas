@@ -2,6 +2,7 @@
 
 namespace App\Domain\AI;
 
+use App\Domain\AI\Drivers\GeminiTextGenerator;
 use App\Domain\AI\Drivers\OpenAiTextGenerator;
 use App\Domain\AI\Drivers\StubTextGenerator;
 use App\Domain\AI\Exceptions\AiProviderException;
@@ -15,11 +16,12 @@ use Throwable;
 /**
  * Resolves the text driver and records every generation.
  *
- * Resolution order: dev-only stub when AiStub::enabled(), else OpenAI
- * when a key is configured. When neither applies the endpoint answers
- * 422 "AI text generation is not configured" — checked at request
- * time, never a 500. Every generation (completed AND failed) is
- * recorded in ai_generations so the monthly credit count is real.
+ * Resolution order: dev-only stub when AiStub::enabled(), else Gemini
+ * when GEMINI_API_KEY is set, else OpenAI when OPENAI_API_KEY is set.
+ * When none applies the endpoint answers 422 "AI text generation is
+ * not configured" — checked at request time, never a 500. Every
+ * generation (completed AND failed) is recorded in ai_generations so
+ * the monthly credit count is real.
  */
 final class AiGenerationService
 {
@@ -38,7 +40,8 @@ final class AiGenerationService
             $driver = new StubTextGenerator();
             $isTest = true;
         } else {
-            $driver = OpenAiTextGenerator::fromConfig();
+            $driver = GeminiTextGenerator::fromConfig()
+                ?? OpenAiTextGenerator::fromConfig();
 
             if ($driver === null) {
                 throw ValidationException::withMessages([
@@ -54,9 +57,11 @@ final class AiGenerationService
                 'workspace_id' => $workspace->getKey(),
                 'user_id' => $user->getKey(),
                 'provider' => $driver->key(),
-                'model' => $driver instanceof OpenAiTextGenerator
-                    ? (string) (config('ai.openai.model') ?? 'gpt-4o-mini')
-                    : null,
+                'model' => match ($driver->key()) {
+                    'gemini' => (string) (config('ai.gemini.model') ?? 'gemini-3.8-flash'),
+                    'openai' => (string) (config('ai.openai.model') ?? 'gpt-4o-mini'),
+                    default => null,
+                },
                 'prompt' => $prompt,
                 'result_text' => null,
                 'status' => AiGeneration::STATUS_FAILED,
