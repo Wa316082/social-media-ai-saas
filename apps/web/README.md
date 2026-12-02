@@ -208,6 +208,8 @@ Notes:
 | `/app/billing/status` | Login-gated return page; polls subscription + payments until verified, with trial and renew actions |
 | `/app/accounts` | Login-gated social accounts: live provider states from the API, Connect (OAuth redirect or instant test connect), per-account Disconnect / Reconnect, token health pills |
 | `/app/accounts/connect/[provider]` | Login-gated Facebook Page picker (reached from the OAuth callback when 2+ Pages exist); `facebook` or `instagram` |
+| `/app/business` | Login-gated business profile (Module 11 slice 1): the brand voice for the workspace — name, what it does, tone, audience — via `GET`/`PUT /workspaces/{id}/business-profile`; the API prepends it to every AI generation prompt for the workspace, so the content page's AI panel only needs the subject |
+| `/app/campaigns` | Login-gated campaigns (Module 11 Phase 1): list + create form (subject → how many posts, 1–50, required → connected social accounts) via `GET`/`POST /workspaces/{id}/campaigns`; detail at `/app/campaigns/[id]` generates drafts with AI (`POST .../generate`), then Approve / Reject / Regenerate each draft and Publish now once approved. The campaign form — and the composer on `/app/content` — are gated on an active subscription or trial for the selected workspace: without one a blocker card names that workspace and offers Start a free trial / View plans instead of the form. Automatic scheduling comes in Phase 2 — for now, approve posts and publish them yourself |
 
 ## Notes / decisions
 

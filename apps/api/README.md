@@ -64,6 +64,69 @@ recent reports put Flash around 5 requests/minute and ~20/day, so
 expect 429s on heavy testing. Free-tier prompts may be used by Google
 to improve its products — don't send private customer data.
 
+## Campaigns (Module 11 Phase 1)
+
+A campaign is a subject + a fixed number of posts to generate
+(`total_posts`, REQUIRED 1–50 — blank or missing is a 422, no
+unlimited in Phase 1) for a set of social accounts, approved by hand
+before publishing. Lifecycle: `draft` → `generating` → 
+`awaiting_approval` → `ready` (no unapproved drafts left).
+
+- `POST /workspaces/{id}/campaigns` — create (owner-only; needs an
+  active subscription/trial — the `scheduled_posts.monthly` allowance
+  must be enabled, access check only). `subject` ≤ 2000,
+  `social_account_ids` must belong to this workspace.
+- `GET /workspaces/{id}/campaigns` — list, newest first.
+- `GET /workspaces/{id}/campaigns/{campaignId}` — one campaign plus
+  its generated posts.
+- `DELETE /workspaces/{id}/campaigns/{campaignId}` — deletes the
+  campaign and its still-pending drafts; approved/published posts are
+  detached (their `campaign_id` is nulled), never deleted.
+- `POST /workspaces/{id}/campaigns/{campaignId}/generate` — draft
+  only (else 422). Flips the campaign to `generating`, dispatches
+  `GenerateCampaignPostsJob` and answers 202 — generation never runs
+  in the HTTP request. Keep a queue worker running (see above);
+  `QUEUE_CONNECTION=database`.
+- `POST .../campaigns/{campaignId}/posts/{postId}/approve` — sets
+  `approved_at`; when the last pending draft is decided the campaign
+  becomes `ready`.
+- `POST .../posts/{postId}/reject` — deletes the unapproved draft;
+  same ready recompute.
+- `POST .../posts/{postId}/regenerate` — unapproved drafts only,
+  costs one AI text credit (422 when exhausted); replaces the text
+  and `ai_generation_id` with a fresh generation.
+
+The job (`App\Jobs\GenerateCampaignPostsJob`, tries 3, backoff
+60/300/900s) re-checks AI text credits before EACH generation and
+stops on exhaustion, keeping what was generated and recording the
+message in `last_error` with status `awaiting_approval`. Each prompt
+carries a variation marker ("(post variation i of n)") so drafts
+differ; the business profile is prepended automatically. A provider
+failure is not swallowed — the job fails and the queue retries it,
+resuming after the drafts already produced. `publish-now` refuses an
+unapproved campaign draft with 422 "Approve this post first";
+hand-written posts are unaffected. Automatic scheduling / auto-publish
+is Phase 2.
+
+## Business profile (Module 11 slice 1)
+
+One brand-voice row per workspace (`business_profiles`, unique on
+`workspace_id`): business name, what the business does, tone, target
+audience — all optional, owner-only.
+
+- `GET /workspaces/{id}/business-profile` — the profile, or null
+  fields when none exists yet (never a 404).
+- `PUT /workspaces/{id}/business-profile` — upserts the row
+  (business_name ≤ 255, description ≤ 2000, tone ≤ 100,
+  target_audience ≤ 1000; empty strings are stored as null).
+
+`AiGenerationService` prepends the profile to the prompt **sent to
+the driver only**, as one compact block ("Business context — Name: X.
+About: Y. Tone: Z. Audience: W." + the user prompt); a missing or
+all-empty profile changes nothing. The `ai_generations` row still
+stores the user's original prompt. Staff can audit profiles in the
+read-only Filament `BusinessProfileResource` (list + view only).
+
 ## Entitlements (real counts, not the ledger)
 
 `scheduled_posts.monthly` counts posts created this calendar month and

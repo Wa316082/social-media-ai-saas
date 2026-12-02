@@ -147,6 +147,10 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "PUT", body: JSON.stringify(body) });
+}
+
 export function apiDelete<T>(path: string): Promise<T> {
   return request<T>(path, { method: "DELETE" });
 }
@@ -488,6 +492,8 @@ export interface Post {
   published_at: string | null;
   media: PostMedia[];
   ai_generation_id: number | null;
+  campaign_id: number | null;
+  approved_at: string | null;
   error: string | null;
   targets: PostTarget[];
   created_at: string;
@@ -532,3 +538,74 @@ export interface AiGeneration {
 
 export type AiTone = "friendly" | "professional" | "playful";
 export type AiLength = "short" | "medium";
+
+/* ------------------------------------------------------------------ */
+/* Business profile (Module 11 slice 1) — the brand voice the API     */
+/* prepends to every AI generation prompt for the workspace. All four  */
+/* fields are optional; GET answers null fields when no profile        */
+/* exists yet.                                                         */
+/* ------------------------------------------------------------------ */
+
+export interface BusinessProfile {
+  business_name: string | null;
+  description: string | null;
+  tone: string | null;
+  target_audience: string | null;
+  updated_at: string | null;
+}
+
+/** PUT .../business-profile. Empty strings are stored as null. */
+export interface BusinessProfileInput {
+  business_name?: string | null;
+  description?: string | null;
+  tone?: string | null;
+  target_audience?: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Campaigns (Module 11 Phase 1) — a subject + a fixed number of      */
+/* posts to generate (1–50, required), approved by hand before         */
+/* publishing. Automatic scheduling comes in Phase 2.                 */
+/* ------------------------------------------------------------------ */
+
+export type CampaignStatus =
+  | "draft"
+  | "generating"
+  | "awaiting_approval"
+  | "ready";
+
+export interface Campaign {
+  id: number;
+  subject: string;
+  total_posts: number;
+  status: CampaignStatus;
+  last_error: string | null;
+  social_account_ids: number[];
+  generated_count: number;
+  approved_count: number;
+  created_at: string;
+}
+
+/** POST .../campaigns. `total_posts` is required, 1–50, no unlimited in Phase 1. */
+export interface CreateCampaignInput {
+  subject: string;
+  total_posts: number;
+  social_account_ids: number[];
+}
+
+/** GET .../campaigns — the API paginates 15 campaigns per page. */
+export interface CampaignsResponse {
+  campaigns: {
+    data: Campaign[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
+  };
+}
+
+/** GET .../campaigns/{id} — the campaign plus its generated posts. */
+export interface CampaignDetailResponse {
+  campaign: Campaign;
+  posts: Post[];
+}

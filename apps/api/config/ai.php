@@ -29,6 +29,14 @@ return [
     |   are per-project in AI Studio (Google no longer publishes
     |   per-model numbers); recent reports put Flash around 5
     |   requests/minute and ~20/day — expect 429s on heavy testing.
+    |   Failures surface the provider's own error message in the
+    |   response and in storage/logs/laravel.log (never the key), so
+    |   a 404 names the model instead of answering "provider
+    |   rejected". That surfacing landed for the Gemini text driver
+    |   in the 2026-12-02 fix and for the OpenAI text driver in
+    |   Module 11 Phase 1 — both parse the provider's error body,
+    |   log status + provider message, and include both in the
+    |   502/429 answer.
     | - openai: chat completions at https://api.openai.com/v1/chat/completions.
     |   Needs OPENAI_API_KEY; without any key the endpoint answers 422
     |   "AI text generation is not configured" instead of a 500. Model

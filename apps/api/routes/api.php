@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Ai\AiTextController;
+use App\Http\Controllers\Api\V1\Ai\BusinessProfileController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Api\V1\Billing\WorkspaceBillingHistoryController;
 use App\Http\Controllers\Api\V1\Billing\WorkspacePaymentsController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceSubscriptionController;
 use App\Http\Controllers\Api\V1\Billing\WorkspaceTrialController;
+use App\Http\Controllers\Api\V1\Content\CampaignController;
 use App\Http\Controllers\Api\V1\Content\MediaController;
 use App\Http\Controllers\Api\V1\Content\PostController;
 use App\Http\Controllers\Api\V1\Social\SocialAccountController;
@@ -93,11 +95,34 @@ Route::prefix('v1')->group(function () {
             Route::post('/media', [MediaController::class, 'store']);
         });
 
+        // Campaigns (Module 11 Phase 1): create, generate drafts via
+        // GenerateCampaignPostsJob (database queue), approve / reject /
+        // regenerate by hand. No scheduling or auto-publish in Phase 1 —
+        // approved posts publish through publish-now above.
+        Route::prefix('/workspaces/{workspacePublicId}/campaigns')->middleware('throttle:10,1')->group(function () {
+            Route::get('/', [CampaignController::class, 'index']);
+            Route::post('/', [CampaignController::class, 'store']);
+            Route::get('/{campaignId}', [CampaignController::class, 'show']);
+            Route::delete('/{campaignId}', [CampaignController::class, 'destroy']);
+            Route::post('/{campaignId}/generate', [CampaignController::class, 'generate']);
+            Route::post('/{campaignId}/posts/{postId}/approve', [CampaignController::class, 'approvePost']);
+            Route::post('/{campaignId}/posts/{postId}/reject', [CampaignController::class, 'rejectPost']);
+            Route::post('/{campaignId}/posts/{postId}/regenerate', [CampaignController::class, 'regeneratePost']);
+        });
+
         // AI text generation (Module 10, docs 6.1): owner-only, throttled
         // like billing. Stub driver is dev-only (AI_STUB + local/testing);
         // OpenAI needs OPENAI_API_KEY or the endpoint answers 422.
         Route::prefix('/workspaces/{workspacePublicId}/ai')->middleware('throttle:10,1')->group(function () {
             Route::post('/generate-text', [AiTextController::class, 'generate']);
+        });
+
+        // Business profile (Module 11 slice 1): the brand voice
+        // prepended to every generation prompt server-side. Same
+        // owner-only, throttled shape as the /ai group above.
+        Route::prefix('/workspaces/{workspacePublicId}')->middleware('throttle:10,1')->group(function () {
+            Route::get('/business-profile', [BusinessProfileController::class, 'show']);
+            Route::put('/business-profile', [BusinessProfileController::class, 'update']);
         });
 
     });

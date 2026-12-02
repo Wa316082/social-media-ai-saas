@@ -17,12 +17,20 @@ import {
   type PostsResponse,
   type SocialAccount,
   type SocialAccountsResponse,
+  type Subscription,
+  type SubscriptionResponse,
 } from "@/lib/api";
 import { useRequireLogin } from "@/lib/auth";
-import { formatDateTime, postStatusPillClass } from "@/lib/entitlements";
+import {
+  formatDateTime,
+  hasActiveSubscription,
+  postStatusPillClass,
+} from "@/lib/entitlements";
 import { useToast } from "@/lib/toast";
+import { startTrialForWorkspace } from "@/lib/trial";
 import { useWorkspaces } from "@/lib/useWorkspaces";
 import CreateWorkspaceForm from "@/components/CreateWorkspaceForm";
+import SubscriptionBlocker from "@/components/SubscriptionBlocker";
 
 /**
  * Content & scheduling (Module 10, docs 6.1/6.2/7.2) — the real
@@ -390,6 +398,18 @@ export default function ContentPage() {
   /** True once a stub/test generation has been used — never present stub output as real AI. */
   const [aiIsTest, setAiIsTest] = useState(false);
 
+  // Subscription gate (Module 11 Phase 1): the composer is offered
+  // only when the selected workspace has an active subscription or
+  // trial — the API would answer 422 after the user typed a post, so
+  // the blocker card replaces the composer instead. The posts list
+  // below stays visible either way: it is read-only history.
+  const [subscription, setSubscription] = useState<Subscription | null>(
+    null,
+  );
+  const [trialAvailable, setTrialAvailable] = useState(false);
+  const [trialBusy, setTrialBusy] = useState(false);
+  const [subLoaded, setSubLoaded] = useState(false);
+
   const [actionBusyId, setActionBusyId] = useState<number | null>(null);
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -460,6 +480,52 @@ export default function ContentPage() {
   useEffect(() => {
     void loadPosts(1, false);
   }, [loadPosts]);
+
+  const loadSubscription = useCallback(async () => {
+    if (!user || !selectedId) {
+      setSubLoaded(false);
+      return;
+    }
+    try {
+      const res = await apiGet<SubscriptionResponse>(
+        `/workspaces/${selectedId}/billing/subscription`,
+      );
+      setSubscription(res.data);
+      setTrialAvailable(res.trial_available);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return;
+      setSubscription(null);
+      setTrialAvailable(false);
+    } finally {
+      setSubLoaded(true);
+    }
+  }, [user, selectedId]);
+
+  useEffect(() => {
+    void loadSubscription();
+  }, [loadSubscription]);
+
+  async function startTrial() {
+    if (!selectedId) return;
+    setTrialBusy(true);
+    try {
+      const res = await startTrialForWorkspace(selectedId);
+      setSubscription(res.data);
+      setTrialAvailable(false);
+      toast(
+        "success",
+        `Trial started${res.data?.plan ? ` on ${res.data.plan.name}` : ""}.`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return;
+      toast(
+        "error",
+        err instanceof Error ? err.message : "Could not start the trial.",
+      );
+    } finally {
+      setTrialBusy(false);
+    }
+  }
 
   const allAccounts: { account: SocialAccount; provider: string }[] =
     useMemo(
@@ -727,9 +793,24 @@ export default function ContentPage() {
         </section>
       )}
 
-      {/* Composer */}
-      <section className="rounded-[24px] bg-white p-6 shadow-sm sm:p-7">
-        <h2 className="text-xl font-extrabold text-plum-dark">New post</h2>
+      {/* Composer — gated on an active subscription/trial (Module 11
+          Phase 1): without one the blocker card names the workspace
+          instead of letting the user type a post and fail after. */}
+      {selectedId && !subLoaded ? (
+        <p className="text-sm font-bold text-plum-mid">
+          Checking your subscription…
+        </p>
+      ) : selectedId && !hasActiveSubscription(subscription) ? (
+        <SubscriptionBlocker
+          workspaceName={selected?.name ?? "This workspace"}
+          contextLabel="write posts"
+          trialAvailable={trialAvailable}
+          trialBusy={trialBusy}
+          onStartTrial={() => void startTrial()}
+        />
+      ) : (
+        <section className="rounded-[24px] bg-white p-6 shadow-sm sm:p-7">
+          <h2 className="text-xl font-extrabold text-plum-dark">New post</h2>
 
         <label className="mt-4 block text-sm font-bold text-plum-dark">
           <span>What do you want to say?</span>
@@ -979,7 +1060,8 @@ export default function ContentPage() {
         {disabledReason && (
           <p className="mt-2 text-sm font-bold text-plum-mid">{disabledReason}</p>
         )}
-      </section>
+        </section>
+      )}
 
       {/* Posts list */}
       <section>

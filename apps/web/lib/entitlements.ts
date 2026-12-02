@@ -1,4 +1,4 @@
-import type { Entitlement } from "./api";
+import type { Entitlement, Subscription } from "./api";
 
 /**
  * Human-readable labels for entitlement feature keys (PlanFeature in the
@@ -59,6 +59,31 @@ export function connectedAccountsLimit(
     (e) => e.feature_key === "social_accounts.max" && e.is_enabled,
   );
   return found?.limit_value ?? null;
+}
+
+/**
+ * Whether a workspace currently has access — mirrors the API's
+ * WorkspaceEntitlementService::hasCurrentAccess (Module 11 Phase 1):
+ * a subscription in trialing/active whose current period has not
+ * ended (and, while trialing, whose trial has not ended). A null
+ * subscription, a past period, or an expired trial all mean "no
+ * access" — the pages show the subscription blocker instead of
+ * offering an action the API would reject with 422.
+ */
+export function hasActiveSubscription(
+  sub: Subscription | null | undefined,
+): boolean {
+  if (!sub) return false;
+  if (sub.status !== "trialing" && sub.status !== "active") return false;
+  if (!sub.current_period_ends_at) return false;
+  if (new Date(sub.current_period_ends_at).getTime() <= Date.now()) {
+    return false;
+  }
+  if (sub.status === "trialing") {
+    if (!sub.trial_ends_at) return false;
+    if (new Date(sub.trial_ends_at).getTime() <= Date.now()) return false;
+  }
+  return true;
 }
 
 export function formatDate(iso: string | null | undefined): string {
@@ -126,5 +151,18 @@ export function postStatusPillClass(status: string): string {
   if (s === "scheduled" || s === "queued" || s === "publishing") {
     return "bg-lilac-deep text-plum-dark";
   }
+  return "bg-mist text-plum-mid";
+}
+
+/**
+ * Pill colours for campaign statuses (Module 11 Phase 1). Ready reads
+ * mint, awaiting approval reads amber, generating reads lilac, and
+ * drafts read mist.
+ */
+export function campaignStatusPillClass(status: string): string {
+  const s = status.toLowerCase();
+  if (s === "ready") return "bg-mint text-plum-dark";
+  if (s === "awaiting_approval") return "bg-amber-400 text-plum-dark";
+  if (s === "generating") return "bg-lilac-deep text-plum-dark";
   return "bg-mist text-plum-mid";
 }
