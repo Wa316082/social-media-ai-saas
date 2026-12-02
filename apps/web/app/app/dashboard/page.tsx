@@ -10,6 +10,8 @@ import {
   type Payment,
   type PaymentsResponse,
   type PlansResponse,
+  type Post,
+  type PostsResponse,
   type Subscription,
   type SubscriptionResponse,
 } from "@/lib/api";
@@ -18,6 +20,7 @@ import {
   connectedAccountsLimit,
   daysUntil,
   formatDate,
+  postStatusPillClass,
   statusPillClass,
 } from "@/lib/entitlements";
 import { useToast } from "@/lib/toast";
@@ -61,6 +64,58 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [trialBusy, setTrialBusy] = useState(false);
+
+  /**
+   * Live content summary (Module 10). Loaded separately from the main
+   * dashboard data on purpose: if the posts endpoint is unavailable,
+   * the card shows that honestly instead of taking the whole
+   * dashboard down with it. Counts come from the first page of posts.
+   */
+  const [postsSummary, setPostsSummary] = useState<{
+    scheduled: number;
+    publishedThisMonth: number;
+    total: number;
+    latest: Post | null;
+    failed: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!user || !selectedId) return;
+    let cancelled = false;
+    apiGet<PostsResponse>(`/workspaces/${selectedId}/content/posts`)
+      .then((res) => {
+        if (cancelled) return;
+        const now = new Date();
+        const page = res.posts.data;
+        setPostsSummary({
+          scheduled: page.filter((p) => p.status === "scheduled").length,
+          publishedThisMonth: page.filter(
+            (p) =>
+              p.status === "published" &&
+              p.published_at &&
+              new Date(p.published_at).getMonth() === now.getMonth() &&
+              new Date(p.published_at).getFullYear() === now.getFullYear(),
+          ).length,
+          total: res.posts.total,
+          latest: page[0] ?? null,
+          failed: false,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPostsSummary({
+            scheduled: 0,
+            publishedThisMonth: 0,
+            total: 0,
+            latest: null,
+            failed: true,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, selectedId]);
 
   const load = useCallback(async () => {
     if (!user || !selectedId) {
@@ -310,8 +365,8 @@ export default function DashboardPage() {
               </p>
               <p className="mt-1 text-sm font-medium text-plum-mid">
                 No social accounts are connected to this workspace.
-                Connecting accounts isn&apos;t available yet — it arrives
-                with the OAuth module.
+                Connect your first account — Facebook, Instagram,
+                LinkedIn, X, Pinterest, TikTok and YouTube are ready.
               </p>
               {accountsLimit !== null && (
                 <p className="mt-2 text-sm font-bold text-plum-dark">
@@ -326,22 +381,60 @@ export default function DashboardPage() {
               </div>
             </section>
 
-            {/* Content & scheduling */}
+            {/* Content & scheduling (Module 10) — real data from GET /content/posts. */}
             <section className="rounded-[24px] bg-white p-6 shadow-sm sm:p-7">
               <h2 className="text-xl font-extrabold text-plum-dark">
                 Content &amp; scheduling
               </h2>
-              <p className="mt-3 text-sm font-medium text-plum-mid">
-                Drafts, AI captions and scheduling arrive with the content
-                and AI modules — there is nothing scheduled yet, and no
-                drafts to show.
-              </p>
+              {!postsSummary ? (
+                <p className="mt-3 text-sm font-medium text-plum-mid">
+                  Loading your posts…
+                </p>
+              ) : postsSummary.failed ? (
+                <p className="mt-3 text-sm font-medium text-plum-mid">
+                  Your posts couldn&apos;t be loaded right now — check them
+                  on the content page.
+                </p>
+              ) : postsSummary.total === 0 ? (
+                <p className="mt-3 text-sm font-medium text-plum-mid">
+                  No posts yet — write your first post and it will show up
+                  here.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-3 text-2xl font-extrabold text-plum-dark">
+                    {postsSummary.scheduled} scheduled ·{" "}
+                    {postsSummary.publishedThisMonth} published this month
+                  </p>
+                  {postsSummary.latest && (
+                    <>
+                      <p className="mt-2 flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs font-extrabold ${postStatusPillClass(postsSummary.latest.status)}`}
+                        >
+                          {postsSummary.latest.status}
+                        </span>
+                        <span className="text-xs font-bold text-plum-mid">
+                          Latest post
+                        </span>
+                      </p>
+                      <p className="mt-2 line-clamp-2 text-sm font-medium text-plum-mid">
+                        {postsSummary.latest.text?.trim()
+                          ? postsSummary.latest.text.length > 140
+                            ? `${postsSummary.latest.text.slice(0, 140)}…`
+                            : postsSummary.latest.text
+                          : "Image post — no text."}
+                      </p>
+                    </>
+                  )}
+                </>
+              )}
               <div className="mt-5 flex flex-wrap gap-2">
-                <button type="button" disabled className={btnDark}>
+                <Link href="/app/content" className={btnDark}>
                   Create a post
-                </button>
+                </Link>
                 <Link href="/app/content" className={btnLight}>
-                  What&apos;s coming
+                  View all posts
                 </Link>
               </div>
             </section>

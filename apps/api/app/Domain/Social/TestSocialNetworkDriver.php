@@ -3,8 +3,12 @@
 namespace App\Domain\Social;
 
 use App\Domain\Social\Contracts\SocialProvider;
+use App\Domain\Social\Data\PublishResult;
 use App\Domain\Social\Data\SocialProfile;
 use App\Domain\Social\Data\SocialTokens;
+use App\Models\Post;
+use App\Models\SocialAccount;
+use Illuminate\Support\Str;
 
 /**
  * Dev-only fake provider (Module 9 test mode). Performs NO external HTTP
@@ -68,5 +72,20 @@ final class TestSocialNetworkDriver implements SocialProvider
     public function revokeToken(string $token): void
     {
         // Nothing remote to revoke.
+    }
+
+    /**
+     * Simulated publish: no HTTP call, plainly fake ids/URLs. The job
+     * stores these exactly like a real provider result, so the whole
+     * publish chain (claim → publish → status roll-up → retry) can be
+     * exercised end to end without a provider account.
+     */
+    public function publish(SocialAccount $account, Post $post): PublishResult
+    {
+        return new PublishResult(
+            'test-'.Str::random(12),
+            'https://example.test/posts/'.Str::random(12),
+            isTest: true,
+        );
     }
 }

@@ -147,6 +147,49 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+export function apiDelete<T>(path: string): Promise<T> {
+  return request<T>(path, { method: "DELETE" });
+}
+
+/**
+ * POST a multipart/form-data upload (Module 10: content media).
+ * Unlike request(), this must NOT set a Content-Type header — the
+ * browser sets `multipart/form-data; boundary=...` itself — and it
+ * must NOT JSON-encode the body. The proxy forwards the raw body to
+ * Laravel unchanged (see app/api/[...path]/route.ts).
+ */
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+
+  const res = await fetch(`/api/v1${path}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+    body: form,
+  });
+
+  const body = await readBody(res);
+
+  if (!res.ok) {
+    if (res.status === 401) unauthorizedHandler?.();
+    throw errorFromBody(res.status, body);
+  }
+
+  if (isEnvelope(body)) {
+    if (body.success === false) {
+      throw new ApiError({
+        status: res.status,
+        message: body.message ?? "Request failed",
+        errors: body.errors ?? undefined,
+      });
+    }
+    return body.data as T;
+  }
+
+  return body as T;
+}
+
 /**
  * POST to a Next.js auth Route Handler (`/api/auth/*`). Used for login,
  * register, and logout — the handlers set/clear the httpOnly session
@@ -394,3 +437,98 @@ export interface FacebookPagesResponse {
 export interface FinalizeResponse {
   account: SocialAccount;
 }
+
+/* ------------------------------------------------------------------ */
+/* Content posts + AI (Module 10, docs 6.1/6.2/7.2) — mirror the API   */
+/* contract exactly. A post is created via POST .../content/posts and  */
+/* then published (publish-now) or scheduled; targets carry the        */
+/* per-network outcome, including the live provider_post_url.          */
+/* ------------------------------------------------------------------ */
+
+export type PostStatus =
+  | "draft"
+  | "scheduled"
+  | "queued"
+  | "publishing"
+  | "published"
+  | "failed"
+  | "partial";
+
+export type PostTargetStatus =
+  | "pending"
+  | "queued"
+  | "publishing"
+  | "published"
+  | "failed";
+
+export interface PostMedia {
+  path: string;
+  kind: string;
+  url: string;
+}
+
+export interface PostTarget {
+  id: number;
+  social_account_id: number;
+  provider: string;
+  account_name: string;
+  status: PostTargetStatus;
+  provider_post_id: string | null;
+  provider_post_url: string | null;
+  error: string | null;
+  published_at: string | null;
+}
+
+export interface Post {
+  id: number;
+  workspace_id: string | number;
+  text: string | null;
+  status: PostStatus;
+  scheduled_at: string | null;
+  published_at: string | null;
+  media: PostMedia[];
+  ai_generation_id: number | null;
+  error: string | null;
+  targets: PostTarget[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** POST .../content/posts. `media` holds stored paths from the media endpoint. */
+export interface CreatePostInput {
+  text?: string | null;
+  media?: string[];
+  social_account_ids: string[];
+  scheduled_at?: string | null;
+}
+
+/** GET .../content/posts — the API paginates 15 posts per page. */
+export interface PostsResponse {
+  posts: {
+    data: Post[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
+  };
+}
+
+/** POST .../content/media — one image (jpeg/png/webp/gif, max 10 MB). */
+export interface MediaUpload {
+  path: string;
+  kind: "image";
+  url: string;
+  filename: string;
+}
+
+/** POST .../ai/generate-text. `provider: "stub"` is the dev-only test mode. */
+export interface AiGeneration {
+  text: string;
+  generation_id: number | string;
+  provider: "stub" | "openai";
+  is_test: boolean;
+  model: string | null;
+}
+
+export type AiTone = "friendly" | "professional" | "playful";
+export type AiLength = "short" | "medium";

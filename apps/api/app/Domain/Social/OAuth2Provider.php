@@ -3,9 +3,13 @@
 namespace App\Domain\Social;
 
 use App\Domain\Social\Contracts\SocialProvider;
+use App\Domain\Social\Data\PublishResult;
 use App\Domain\Social\Data\SocialProfile;
 use App\Domain\Social\Data\SocialTokens;
+use App\Domain\Social\Exceptions\PublishNotSupportedException;
 use App\Domain\Social\Exceptions\SocialProviderException;
+use App\Models\Post;
+use App\Models\SocialAccount;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -113,6 +117,17 @@ abstract class OAuth2Provider implements SocialProvider
         }
 
         return $this->parseProfile($this->getJson((string) $this->config['profile_url'], $accessToken, $query));
+    }
+
+    /**
+     * Default: publishing is not built for this provider. Only drivers
+     * with a real publish implementation (Facebook) override this — a
+     * target for any other provider therefore fails with an explicit
+     * "not supported yet" instead of ever being marked published.
+     */
+    public function publish(SocialAccount $account, Post $post): PublishResult
+    {
+        throw PublishNotSupportedException::forProvider($this->label());
     }
 
     public function revokeToken(string $token): void

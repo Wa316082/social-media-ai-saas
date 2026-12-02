@@ -46,6 +46,9 @@ return [
             'profile_fields' => 'id,name,picture.type(large)',
             'pages_url' => 'https://graph.facebook.com/v21.0/me/accounts',
             'revocation_url' => 'https://graph.facebook.com/v21.0/me/permissions',
+            // Graph base used by publishing (Module 10): /{page-id}/feed
+            // for text, /{page-id}/photos for a single image.
+            'graph_base_url' => 'https://graph.facebook.com/v21.0',
             'scopes' => ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'],
         ],
 

@@ -112,3 +112,19 @@ export function statusPillClass(status: string): string {
   }
   return "bg-mist text-plum-mid";
 }
+
+/**
+ * Pill colours for content post statuses (Module 10). Published reads
+ * mint, failed reads muted terracotta/red, partial reads amber, the
+ * in-flight states read lilac, and drafts read mist.
+ */
+export function postStatusPillClass(status: string): string {
+  const s = status.toLowerCase();
+  if (s === "published") return "bg-mint text-plum-dark";
+  if (s === "failed") return "bg-red-50 text-red-700";
+  if (s === "partial") return "bg-amber-400 text-plum-dark";
+  if (s === "scheduled" || s === "queued" || s === "publishing") {
+    return "bg-lilac-deep text-plum-dark";
+  }
+  return "bg-mist text-plum-mid";
+}
