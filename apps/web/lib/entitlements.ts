@@ -155,13 +155,15 @@ export function postStatusPillClass(status: string): string {
 }
 
 /**
- * Pill colours for campaign statuses (Module 11 Phase 1). Ready reads
- * mint, awaiting approval reads amber, generating reads lilac, and
- * drafts read mist.
+ * Pill colours for campaign statuses (Module 11 Phase 1 + Phase 2).
+ * Ready / active / completed read mint, awaiting approval reads amber,
+ * generating reads lilac, and drafts / stopped read mist.
  */
 export function campaignStatusPillClass(status: string): string {
   const s = status.toLowerCase();
-  if (s === "ready") return "bg-mint text-plum-dark";
+  if (s === "ready" || s === "active" || s === "completed") {
+    return "bg-mint text-plum-dark";
+  }
   if (s === "awaiting_approval") return "bg-amber-400 text-plum-dark";
   if (s === "generating") return "bg-lilac-deep text-plum-dark";
   return "bg-mist text-plum-mid";
