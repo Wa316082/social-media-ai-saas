@@ -78,6 +78,8 @@ final class PostService
         }
 
         $media = [];
+        $imageCount = 0;
+        $videoCount = 0;
         foreach ($mediaPaths as $path) {
             if (!is_string($path) || !str_starts_with($path, 'social-media/'.$workspace->public_id.'/')) {
                 throw ValidationException::withMessages([
@@ -91,11 +93,46 @@ final class PostService
                 ]);
             }
 
+            // Kind is inferred from the extension, the same way the
+            // media endpoint classifies the upload (mp4/mov/webm →
+            // video, everything else → image).
+            $kind = in_array(
+                strtolower(pathinfo($path, PATHINFO_EXTENSION)),
+                ['mp4', 'mov', 'webm'],
+                true,
+            ) ? 'video' : 'image';
+
+            if ($kind === 'video') {
+                $videoCount++;
+            } else {
+                $imageCount++;
+            }
+
             $media[] = [
                 'path' => $path,
-                'kind' => 'image',
+                'kind' => $kind,
                 'url' => Storage::disk('public')->url($path),
             ];
+        }
+
+        // One media type per post: at most 10 images, at most one
+        // video, and a video must be the only media item.
+        if ($imageCount > 10) {
+            throw ValidationException::withMessages([
+                'media' => ['A post can have at most 10 images.'],
+            ]);
+        }
+
+        if ($videoCount > 1) {
+            throw ValidationException::withMessages([
+                'media' => ['A post can have at most one video.'],
+            ]);
+        }
+
+        if ($videoCount === 1 && $imageCount > 0) {
+            throw ValidationException::withMessages([
+                'media' => ['A post can have a video or photos, not both.'],
+            ]);
         }
 
         // Every account must belong to THIS workspace and be connected.

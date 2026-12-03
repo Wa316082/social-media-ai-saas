@@ -467,7 +467,7 @@ export type PostTargetStatus =
 
 export interface PostMedia {
   path: string;
-  kind: string;
+  kind: "image" | "video";
   url: string;
 }
 
@@ -519,10 +519,14 @@ export interface PostsResponse {
   };
 }
 
-/** POST .../content/media — one image (jpeg/png/webp/gif, max 10 MB). */
+/**
+ * POST .../content/media — one file per call. Images: jpeg/png/webp/gif,
+ * max 10 MB. Video: mp4/mov/webm, max 250 MB. A post carries up to 10
+ * images OR one video, never both — the API 422s mixed media.
+ */
 export interface MediaUpload {
   path: string;
-  kind: "image";
+  kind: "image" | "video";
   url: string;
   filename: string;
 }

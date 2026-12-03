@@ -33,18 +33,19 @@ import CreateWorkspaceForm from "@/components/CreateWorkspaceForm";
 import SubscriptionBlocker from "@/components/SubscriptionBlocker";
 
 /**
- * Content & scheduling (Module 10, docs 6.1/6.2/7.2) — the real
- * composer. Write text (optionally AI-generated), attach one image,
- * pick connected Facebook / test accounts, then post now or schedule.
- * Everything comes from the API: the account list, the posts list, the
- * AI text. Nothing is invented — an empty account list or post list
- * renders as an honest empty state.
+ * Content & scheduling (Module 10, docs 6.1/6.2/7.2; Module 12 real
+ * composer) — write text (optionally AI-generated), attach up to 10
+ * images OR one video, pick connected Facebook / test accounts, then
+ * post now or schedule. A live Facebook-style preview sits beside the
+ * composer. Everything comes from the API: the account list, the posts
+ * list, the AI text. Nothing is invented — an empty account list or
+ * post list renders as an honest empty state.
  *
  * Slice 1 only publishes to Facebook (and the dev-only test provider).
  * Other connected networks render disabled with "Publishing coming
  * soon" — OAuth for them exists (Module 9), publishing does not yet.
- * Only one image is published for now: the backend publishes the
- * first attached image, so the UI only ever lets one be attached.
+ * A post carries photos or a video, never both — the API 422s mixed
+ * media, and the UI enforces the same rule before upload.
  */
 
 /**
@@ -73,9 +74,26 @@ const btnLight =
 
 const MAX_TEXT = 5000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
+/** A post carries up to 10 photos OR one video, never both. */
+const MAX_IMAGES = 10;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
+const VIDEO_EXTENSIONS = [".mp4", ".mov", ".webm"];
 /** Providers the Module 10 publisher can actually post to. */
 const PUBLISHABLE_PROVIDERS = ["facebook", "test"];
 const TEXT_EXCERPT = 200;
+/** A link in the text — Facebook generates its own link preview. */
+const URL_PATTERN = /https?:\/\/\S+/;
+/** Common emojis for the built-in picker (no new dependency). */
+const EMOJIS = [
+  "😀", "😁", "😂", "🤣", "😊", "😍", "😘", "🥰",
+  "😎", "🤔", "😴", "🤯", "😭", "😡", "🥳", "😅",
+  "👍", "👏", "🙏", "💪", "👀", "🔥", "❤️", "💯",
+  "🎉", "🎊", "✨", "🌟", "⭐", "💡", "📌", "📣",
+  "📸", "🎬", "🎵", "🍕", "☕", "🌞", "🌈", "🏖️",
+  "🛍️", "💰", "🚀", "🎯", "✅", "⚠️", "❓", "💬",
+];
 
 /* ------------------------------------------------------------------ */
 /* Timezone helpers — the schedule input is a wall time in the         */
@@ -213,6 +231,7 @@ function PostCard({
   onDelete: (post: Post) => void;
 }) {
   const thumb = post.media[0] ?? null;
+  const extraMedia = Math.max(0, post.media.length - 1);
   const text = excerpt(post.text);
   const failedTargets = post.targets.filter((t) => t.status === "failed");
   const liveTargets = post.targets.filter((t) => t.provider_post_url);
@@ -233,12 +252,29 @@ function PostCard({
     <article className="rounded-[24px] bg-white p-6 shadow-sm sm:p-7">
       <div className="flex items-start gap-4">
         {thumb && (
-          // Plain <img>: the thumbnail is a remote URL the API returned.
-          <img
-            src={thumb.url}
-            alt=""
-            className="h-16 w-16 shrink-0 rounded-2xl object-cover"
-          />
+          <div className="relative h-16 w-16 shrink-0">
+            {thumb.kind === "video" ? (
+              // Small muted preview; tap to play — no autoplay in a list.
+              <video
+                src={thumb.url}
+                controls
+                preload="metadata"
+                className="h-16 w-16 rounded-2xl object-cover"
+              />
+            ) : (
+              // Plain <img>: the thumbnail is a remote URL the API returned.
+              <img
+                src={thumb.url}
+                alt=""
+                className="h-16 w-16 rounded-2xl object-cover"
+              />
+            )}
+            {extraMedia > 0 && (
+              <span className="absolute -right-1 -bottom-1 rounded-full bg-plum-dark px-2 py-0.5 text-[11px] font-extrabold text-white">
+                +{extraMedia}
+              </span>
+            )}
+          </div>
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -385,10 +421,20 @@ export default function ContentPage() {
   // Composer state
   const [text, setText] = useState("");
   const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([]);
-  const [media, setMedia] = useState<MediaUpload | null>(null);
-  const [uploading, setUploading] = useState(false);
+  /** Attached photos, in display order (max MAX_IMAGES). */
+  const [images, setImages] = useState<MediaUpload[]>([]);
+  /** The one attached video — never set while images are attached. */
+  const [video, setVideo] = useState<MediaUpload | null>(null);
+  /** Filenames currently uploading (spinner state — never a fake %). */
+  const [pendingImages, setPendingImages] = useState<string[]>([]);
+  const [pendingVideo, setPendingVideo] = useState<string | null>(null);
   const [scheduledAt, setScheduledAt] = useState("");
   const [posting, setPosting] = useState(false);
+
+  // Emoji picker + hashtags
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [hashtags, setHashtags] = useState<string[]>([]);
+  const [hashtagInput, setHashtagInput] = useState("");
 
   // AI panel state
   const [aiPrompt, setAiPrompt] = useState("");
@@ -412,7 +458,9 @@ export default function ContentPage() {
 
   const [actionBusyId, setActionBusyId] = useState<number | null>(null);
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const timeZone = selected?.timezone || "UTC";
 
@@ -560,7 +608,8 @@ export default function ContentPage() {
     );
   }
 
-  const hasContent = text.trim().length > 0 || media !== null;
+  const hasContent =
+    text.trim().length > 0 || images.length > 0 || video !== null;
   const hasAccounts = selectedAccountIds.length > 0;
   const minSchedule = toDatetimeLocalValue(
     new Date(Date.now() + 5 * 60 * 1000),
@@ -569,42 +618,183 @@ export default function ContentPage() {
   const scheduleValid =
     scheduledAt.length > 0 && scheduledAt >= minSchedule;
   const disabledReason = !hasContent
-    ? "Write some text or attach an image first."
+    ? "Write some text or attach a photo or video first."
     : !hasAccounts
       ? "Pick at least one account to publish to."
       : null;
 
-  async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  /** The live preview follows the FIRST selected account. */
+  const previewAccount = useMemo(() => {
+    const firstId = selectedAccountIds[0];
+    if (firstId === undefined) return null;
+    return (
+      allAccounts.find(({ account }) => account.id === firstId) ?? null
+    );
+  }, [allAccounts, selectedAccountIds]);
+
+  /* ---------------------------------------------------------------- */
+  /* Emoji + hashtags                                                  */
+  /* ---------------------------------------------------------------- */
+
+  /** Insert an emoji at the cursor (or replace the selection). */
+  function insertEmoji(emoji: string) {
+    const el = textAreaRef.current;
+    if (!el) {
+      setText((prev) => (prev + emoji).slice(0, MAX_TEXT));
+      return;
+    }
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? text.length;
+    const next = (text.slice(0, start) + emoji + text.slice(end)).slice(
+      0,
+      MAX_TEXT,
+    );
+    setText(next);
+    // Restore focus and put the cursor after the inserted emoji.
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = Math.min(start + emoji.length, next.length);
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  /** Add one hashtag chip from the input (Enter / Space / Add button). */
+  function addHashtag(raw: string) {
+    const tag = raw.trim().replace(/^#+/, "").replace(/\s+/g, "");
+    if (!tag) return;
+    setHashtags((prev) =>
+      prev.some((t) => t.toLowerCase() === tag.toLowerCase())
+        ? prev
+        : [...prev, tag],
+    );
+    setHashtagInput("");
+  }
+
+  /** Append a chip's hashtag to the post text. */
+  function appendHashtag(tag: string) {
+    const suffix = `#${tag}`;
+    setText((prev) => {
+      const base = prev.trimEnd();
+      const next = base ? `${base} ${suffix}` : suffix;
+      return next.slice(0, MAX_TEXT);
+    });
+    textAreaRef.current?.focus();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Media uploads — one file per POST /content/media call. The API   */
+  /* validates type/size too; its 422s surface as toasts. Uploads    */
+  /* run one at a time so a single failure never blocks the rest.    */
+  /* ---------------------------------------------------------------- */
+
+  async function onImageFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0 || !selectedId) return;
+    if (video) {
+      toast(
+        "error",
+        "A video is already attached — remove it to add photos.",
+      );
+      return;
+    }
+    const room = MAX_IMAGES - images.length;
+    if (room <= 0) {
+      toast("error", `Up to ${MAX_IMAGES} photos per post.`);
+      return;
+    }
+    const accepted: File[] = [];
+    for (const file of files.slice(0, room)) {
+      if (!IMAGE_TYPES.includes(file.type)) {
+        toast(
+          "error",
+          `"${file.name}" is not a JPEG, PNG, WebP or GIF image.`,
+        );
+        continue;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        toast("error", `"${file.name}" is over 10 MB — pick a smaller one.`);
+        continue;
+      }
+      accepted.push(file);
+    }
+    if (files.length > room) {
+      toast("error", `Only ${room} more photo(s) fit — up to ${MAX_IMAGES} per post.`);
+    }
+    for (const file of accepted) {
+      setPendingImages((prev) => [...prev, file.name]);
+      try {
+        const uploaded = await apiUpload<MediaUpload>(
+          `/workspaces/${selectedId}/content/media`,
+          file,
+        );
+        setImages((prev) => [...prev, uploaded]);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return;
+        toast(
+          "error",
+          apiErrorMessage(err, `Could not upload "${file.name}".`),
+        );
+      } finally {
+        setPendingImages((prev) => prev.filter((n) => n !== file.name));
+      }
+    }
+    if (accepted.length > 0) toast("success", "Photo(s) uploaded.");
+  }
+
+  function isVideoFile(file: File): boolean {
+    if (VIDEO_TYPES.includes(file.type)) return true;
+    // Some browsers report an odd MIME type — fall back to extension.
+    const lower = file.name.toLowerCase();
+    return VIDEO_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  }
+
+  async function onVideoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file || !selectedId) return;
-    if (!file.type.startsWith("image/")) {
-      toast("error", "Only images can be attached (JPEG, PNG, WebP or GIF).");
-      e.target.value = "";
+    if (images.length > 0) {
+      toast(
+        "error",
+        "Photos are already attached — remove them to add a video.",
+      );
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      toast("error", "That image is over 10 MB — pick a smaller one.");
-      e.target.value = "";
+    if (!isVideoFile(file)) {
+      toast("error", "Only MP4, MOV or WebM videos can be attached.");
       return;
     }
-    setUploading(true);
+    if (file.size > MAX_VIDEO_BYTES) {
+      toast("error", "That video is over 250 MB — pick a smaller one.");
+      return;
+    }
+    setPendingVideo(file.name);
     try {
       const uploaded = await apiUpload<MediaUpload>(
         `/workspaces/${selectedId}/content/media`,
         file,
       );
-      setMedia(uploaded);
-      toast("success", "Image uploaded.");
+      setVideo(uploaded);
+      toast("success", "Video uploaded.");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return;
       toast(
         "error",
-        apiErrorMessage(err, "Could not upload the image."),
+        apiErrorMessage(err, "Could not upload the video."),
       );
     } finally {
-      setUploading(false);
-      e.target.value = "";
+      setPendingVideo(null);
     }
+  }
+
+  function moveImage(index: number, direction: -1 | 1) {
+    setImages((prev) => {
+      const next = [...prev];
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return prev;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
   }
 
   async function generateText() {
@@ -636,7 +826,10 @@ export default function ContentPage() {
 
   function resetComposer() {
     setText("");
-    setMedia(null);
+    setImages([]);
+    setVideo(null);
+    setHashtags([]);
+    setHashtagInput("");
     setScheduledAt("");
     setSelectedAccountIds([]);
   }
@@ -645,7 +838,8 @@ export default function ContentPage() {
     if (!selectedId) throw new Error("No workspace selected.");
     const body: CreatePostInput = {
       text: text.trim() || null,
-      media: media ? [media.path] : [],
+      // One video OR up to 10 photos — never both (the API 422s mixed).
+      media: video ? [video.path] : images.map((m) => m.path),
       social_account_ids: selectedAccountIds.map(String),
     };
     if (scheduledAtIso) body.scheduled_at = scheduledAtIso;
@@ -774,8 +968,8 @@ export default function ContentPage() {
           Content &amp; scheduling
         </h1>
         <p className="mt-2 max-w-2xl text-sm font-bold text-plum-mid">
-          Write a post, attach an image, pick your accounts — then post it
-          now or schedule it
+          Write a post, attach photos or a video, check the live preview,
+          pick your accounts — then post it now or schedule it
           {selected ? ` for ${selected.name}` : ""}.
         </p>
       </header>
@@ -811,10 +1005,12 @@ export default function ContentPage() {
       ) : (
         <section className="rounded-[24px] bg-white p-6 shadow-sm sm:p-7">
           <h2 className="text-xl font-extrabold text-plum-dark">New post</h2>
-
-        <label className="mt-4 block text-sm font-bold text-plum-dark">
+          <div className="mt-4 grid gap-8 lg:grid-cols-2">
+            <div>
+        <label className="block text-sm font-bold text-plum-dark">
           <span>What do you want to say?</span>
           <textarea
+            ref={textAreaRef}
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
             rows={6}
@@ -823,9 +1019,107 @@ export default function ContentPage() {
             className="mt-1.5 w-full rounded-2xl border border-purple/30 bg-white px-4 py-3 text-sm font-medium text-plum outline-none focus:border-purple focus:ring-2 focus:ring-lavender"
           />
         </label>
-        <p className="mt-1 text-right text-xs font-bold text-plum-mid">
-          {text.length} / {MAX_TEXT} characters
-        </p>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setEmojiOpen((v) => !v)}
+            aria-expanded={emojiOpen}
+            className="inline-flex min-h-9 items-center justify-center rounded-full bg-white px-4 py-1.5 text-xs font-bold text-plum-dark shadow-sm transition hover:bg-lilac-deep"
+          >
+            {emojiOpen ? "Close emojis" : "😀 Add emoji"}
+          </button>
+          <p className="text-xs font-bold text-plum-mid">
+            {text.length} / {MAX_TEXT} characters
+          </p>
+        </div>
+        {emojiOpen && (
+          <div
+            className="mt-2 grid grid-cols-8 gap-1 rounded-2xl bg-lilac/60 p-3"
+            role="group"
+            aria-label="Emoji picker"
+          >
+            {EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => insertEmoji(emoji)}
+                aria-label={`Insert ${emoji}`}
+                className="rounded-xl py-1 text-xl transition hover:bg-white"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+        {URL_PATTERN.test(text) && (
+          <p className="mt-2 text-sm font-medium text-plum-mid">
+            Your post has a link — Facebook generates the link preview
+            itself when it publishes.
+          </p>
+        )}
+
+        {/* Hashtags — type a tag, press Enter or Space; click a chip
+            to add it to the post text, × to remove it. */}
+        <div className="mt-4">
+          <label className="block text-sm font-bold text-plum-dark">
+            <span>Hashtags</span>
+            <span className="mt-1.5 flex gap-2">
+              <input
+                type="text"
+                value={hashtagInput}
+                onChange={(e) => setHashtagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    addHashtag(hashtagInput);
+                  }
+                }}
+                placeholder="Type a tag, press Enter or Space"
+                className="min-w-0 flex-1 rounded-2xl border border-purple/30 bg-white px-4 py-3 text-sm font-medium text-plum outline-none focus:border-purple focus:ring-2 focus:ring-lavender"
+              />
+              <button
+                type="button"
+                disabled={!hashtagInput.trim()}
+                onClick={() => addHashtag(hashtagInput)}
+                className={btnLight}
+              >
+                Add
+              </button>
+            </span>
+          </label>
+          {hashtags.length > 0 && (
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {hashtags.map((tag) => (
+                <li
+                  key={tag}
+                  className="flex items-center gap-1 rounded-full bg-lilac py-1 pr-1 pl-3 text-sm font-bold text-plum-dark"
+                >
+                  <button
+                    type="button"
+                    onClick={() => appendHashtag(tag)}
+                    title="Add this hashtag to your post text"
+                    className="hover:underline"
+                  >
+                    #{tag}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHashtags((prev) => prev.filter((t) => t !== tag))
+                    }
+                    aria-label={`Remove #${tag}`}
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-base leading-none transition hover:bg-lilac-deep"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-xs font-medium text-plum-mid">
+            Click a tag to add it to your post text.
+          </p>
+        </div>
 
         {/* AI panel */}
         <div className="mt-5 rounded-2xl bg-lilac/60 p-4">
@@ -888,49 +1182,182 @@ export default function ContentPage() {
           </button>
         </div>
 
-        {/* Media */}
+        {/* Media — up to 10 photos OR one video, never both. */}
         <div className="mt-5">
-          <h3 className="text-base font-extrabold text-plum-dark">Image</h3>
+          <h3 className="text-base font-extrabold text-plum-dark">
+            Photos or video
+          </h3>
           <p className="mt-1 text-sm font-medium text-plum-mid">
-            1 image for now — JPEG, PNG, WebP or GIF, up to 10 MB.
+            Up to {MAX_IMAGES} photos (JPEG, PNG, WebP or GIF, 10 MB each)
+            or one video (MP4, MOV or WebM, up to 250 MB). A Facebook post
+            carries a video or photos, not both.
           </p>
-          {media ? (
-            <div className="mt-3 flex items-start gap-3 rounded-2xl bg-lilac/60 p-4">
-              <img
-                src={media.url}
-                alt={media.filename}
-                className="h-16 w-16 shrink-0 rounded-2xl object-cover"
-              />
-              <p className="min-w-0 flex-1 truncate text-sm font-bold text-plum-dark">
-                {media.filename}
+
+          {/* Photos */}
+          <div className="mt-3">
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              multiple
+              className="hidden"
+              onChange={(e) => void onImageFilesChange(e)}
+            />
+            <button
+              type="button"
+              disabled={
+                video !== null ||
+                images.length >= MAX_IMAGES ||
+                pendingImages.length > 0 ||
+                !selectedId
+              }
+              onClick={() => imageInputRef.current?.click()}
+              className={btnLight}
+            >
+              {pendingImages.length > 0
+                ? `Uploading ${pendingImages.length} photo(s)…`
+                : images.length > 0
+                  ? "Add more photos"
+                  : "Attach photos"}
+            </button>
+            {video !== null && (
+              <p className="mt-2 text-sm font-medium text-plum-mid">
+                A video is attached — a Facebook post carries a video or
+                photos, not both. Remove the video to add photos.
               </p>
-              <button
-                type="button"
-                onClick={() => setMedia(null)}
-                className={btnLight}
-              >
-                Remove
-              </button>
-            </div>
-          ) : (
-            <div className="mt-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => void onFileChange(e)}
-              />
-              <button
-                type="button"
-                disabled={uploading || !selectedId}
-                onClick={() => fileInputRef.current?.click()}
-                className={btnLight}
-              >
-                {uploading ? "Uploading…" : "Attach an image"}
-              </button>
-            </div>
-          )}
+            )}
+            {video === null && images.length >= MAX_IMAGES && (
+              <p className="mt-2 text-sm font-medium text-plum-mid">
+                {MAX_IMAGES} photos attached — remove one to add another.
+              </p>
+            )}
+            {pendingImages.length > 0 && (
+              <ul className="mt-2 space-y-1">
+                {pendingImages.map((name) => (
+                  <li
+                    key={name}
+                    className="flex items-center gap-2 text-sm font-medium text-plum-mid"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-purple/30 border-t-purple"
+                    />
+                    Uploading {name}…
+                  </li>
+                ))}
+              </ul>
+            )}
+            {images.length > 0 && (
+              <ul className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-5">
+                {images.map((img, i) => (
+                  <li key={img.path}>
+                    <img
+                      src={img.url}
+                      alt={img.filename}
+                      className="aspect-square w-full rounded-2xl object-cover"
+                    />
+                    <div className="mt-1 flex justify-center gap-1">
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => moveImage(i, -1)}
+                        aria-label={`Move ${img.filename} earlier`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-lilac text-sm font-extrabold text-plum-dark transition hover:bg-lilac-deep disabled:opacity-40"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === images.length - 1}
+                        onClick={() => moveImage(i, 1)}
+                        aria-label={`Move ${img.filename} later`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-lilac text-sm font-extrabold text-plum-dark transition hover:bg-lilac-deep disabled:opacity-40"
+                      >
+                        →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setImages((prev) =>
+                            prev.filter((_, j) => j !== i),
+                          )
+                        }
+                        aria-label={`Remove ${img.filename}`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-lilac text-sm font-extrabold text-plum-dark transition hover:bg-lilac-deep"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Video */}
+          <div className="mt-4">
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+              className="hidden"
+              onChange={(e) => void onVideoFileChange(e)}
+            />
+            <button
+              type="button"
+              disabled={
+                images.length > 0 ||
+                video !== null ||
+                pendingVideo !== null ||
+                !selectedId
+              }
+              onClick={() => videoInputRef.current?.click()}
+              className={btnLight}
+            >
+              {pendingVideo
+                ? `Uploading ${pendingVideo}…`
+                : video
+                  ? "Video attached"
+                  : "Attach a video"}
+            </button>
+            {images.length > 0 && (
+              <p className="mt-2 text-sm font-medium text-plum-mid">
+                Photos are attached — a Facebook post carries a video or
+                photos, not both. Remove the photos to add a video.
+              </p>
+            )}
+            {pendingVideo && (
+              <p className="mt-2 flex items-center gap-2 text-sm font-medium text-plum-mid">
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-purple/30 border-t-purple"
+                />
+                Uploading {pendingVideo}…
+              </p>
+            )}
+            {video && (
+              <div className="mt-3">
+                <video
+                  src={video.url}
+                  controls
+                  preload="metadata"
+                  className="w-full rounded-2xl"
+                />
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-sm font-bold text-plum-dark">
+                    {video.filename}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setVideo(null)}
+                    className={btnLight}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Accounts */}
@@ -1060,6 +1487,105 @@ export default function ContentPage() {
         {disabledReason && (
           <p className="mt-2 text-sm font-bold text-plum-mid">{disabledReason}</p>
         )}
+            </div>
+
+            {/* Live preview — Facebook-style. Follows the FIRST selected
+                account; with none selected it shows the workspace name
+                as a neutral placeholder. Updates as text/media change. */}
+            <aside
+              className="lg:sticky lg:top-6 lg:self-start"
+              aria-label="Facebook preview"
+            >
+              <h3 className="text-base font-extrabold text-plum-dark">
+                Preview — how it will look on Facebook
+              </h3>
+              <div className="mt-3 rounded-[24px] bg-white p-4 shadow-sm ring-1 ring-purple/10">
+                <div className="flex items-center gap-3">
+                  {previewAccount?.account.avatar_url ? (
+                    <img
+                      src={previewAccount.account.avatar_url}
+                      alt=""
+                      className="h-10 w-10 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lilac text-base font-extrabold text-plum-dark"
+                    >
+                      {(
+                        previewAccount?.account.name ??
+                        selected?.name ??
+                        "?"
+                      ).charAt(0)}
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-extrabold text-plum-dark">
+                      {previewAccount?.account.name ??
+                        selected?.name ??
+                        "Your workspace"}
+                    </span>
+                    <span className="block text-xs font-medium text-plum-mid">
+                      Just now
+                      {previewAccount
+                        ? ` · ${previewAccount.provider}`
+                        : ""}
+                    </span>
+                  </span>
+                </div>
+                {text.trim() ? (
+                  <p className="mt-3 text-sm font-medium whitespace-pre-wrap text-plum-dark">
+                    {text}
+                  </p>
+                ) : (
+                  <p className="mt-3 text-sm font-medium text-plum-mid italic">
+                    Your post text will appear here…
+                  </p>
+                )}
+                {video ? (
+                  <video
+                    src={video.url}
+                    controls
+                    preload="metadata"
+                    className="mt-3 w-full rounded-2xl"
+                  />
+                ) : images.length === 1 ? (
+                  <img
+                    src={images[0].url}
+                    alt={images[0].filename}
+                    className="mt-3 max-h-96 w-full rounded-2xl object-cover"
+                  />
+                ) : images.length > 1 ? (
+                  <div className="mt-3 grid grid-cols-2 gap-0.5 overflow-hidden rounded-2xl">
+                    {images.map((img, i) => (
+                      <img
+                        key={img.path}
+                        src={img.url}
+                        alt={img.filename}
+                        className={`w-full object-cover ${
+                          i === 0 && images.length % 2 === 1
+                            ? "col-span-2 aspect-[2/1]"
+                            : "aspect-square"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                <div
+                  aria-hidden="true"
+                  className="mt-3 flex items-center justify-around border-t border-purple/10 pt-3 text-sm font-bold text-plum-mid"
+                >
+                  <span>Like</span>
+                  <span>Comment</span>
+                  <span>Share</span>
+                </div>
+              </div>
+              <p className="mt-2 text-xs font-medium text-plum-mid">
+                The preview follows the first account you pick. It is an
+                approximation — Facebook renders the published post.
+              </p>
+            </aside>
+          </div>
         </section>
       )}
 

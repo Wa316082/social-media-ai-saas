@@ -90,23 +90,29 @@ Route::prefix('v1')->group(function () {
         });
 
 
-        Route::prefix('/workspaces/{workspacePublicId}/campaigns')->middleware('throttle:10,1')->group(function () {
-            Route::get('/', [CampaignController::class, 'index']);
-            Route::post('/', [CampaignController::class, 'store']);
-            Route::get('/{campaignId}', [CampaignController::class, 'show']);
-            Route::delete('/{campaignId}', [CampaignController::class, 'destroy']);
-            Route::post('/{campaignId}/generate', [CampaignController::class, 'generate']);
-            Route::post('/{campaignId}/posts/{postId}/approve', [CampaignController::class, 'approvePost']);
-            Route::post('/{campaignId}/posts/{postId}/reject', [CampaignController::class, 'rejectPost']);
-            Route::post('/{campaignId}/posts/{postId}/regenerate', [CampaignController::class, 'regeneratePost']);
+        Route::prefix('/workspaces/{workspacePublicId}/campaigns')->group(function () {
+            Route::middleware('throttle:api-read')->group(function () {
+                Route::get('/', [CampaignController::class, 'index']);
+                Route::get('/{campaignId}', [CampaignController::class, 'show']);
+            });
+            Route::middleware('throttle:api-write')->group(function () {
+                Route::post('/', [CampaignController::class, 'store']);
+                Route::delete('/{campaignId}', [CampaignController::class, 'destroy']);
+                Route::post('/{campaignId}/generate', [CampaignController::class, 'generate']);
+                Route::post('/{campaignId}/posts/{postId}/approve', [CampaignController::class, 'approvePost']);
+                Route::post('/{campaignId}/posts/{postId}/reject', [CampaignController::class, 'rejectPost']);
+                Route::post('/{campaignId}/posts/{postId}/regenerate', [CampaignController::class, 'regeneratePost']);
+            });
         });
 
         Route::prefix('/workspaces/{workspacePublicId}/ai')->middleware('throttle:api-write')->group(function () {
             Route::post('/generate-text', [AiTextController::class, 'generate']);
         });
-        Route::prefix('/workspaces/{workspacePublicId}')->middleware('throttle:10,1')->group(function () {
-            Route::get('/business-profile', [BusinessProfileController::class, 'show']);
-            Route::put('/business-profile', [BusinessProfileController::class, 'update']);
+        Route::prefix('/workspaces/{workspacePublicId}')->group(function () {
+            Route::get('/business-profile', [BusinessProfileController::class, 'show'])
+                ->middleware('throttle:api-read');
+            Route::put('/business-profile', [BusinessProfileController::class, 'update'])
+                ->middleware('throttle:api-write');
         });
 
     });

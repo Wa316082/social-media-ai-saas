@@ -99,4 +99,16 @@ class Post extends Model
             fn ($item): bool => is_array($item) && ($item['kind'] ?? null) === 'image'
         ));
     }
+
+    /** Video entry from the media JSON (kind === 'video'), or null. */
+    public function video(): ?array
+    {
+        foreach ((array) ($this->media ?? []) as $item) {
+            if (is_array($item) && ($item['kind'] ?? null) === 'video') {
+                return $item;
+            }
+        }
+
+        return null;
+    }
 }

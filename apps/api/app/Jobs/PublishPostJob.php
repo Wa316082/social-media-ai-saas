@@ -77,15 +77,6 @@ final class PublishPostJob implements ShouldQueue
 
             $post->update(['status' => Post::STATUS_PUBLISHING]);
 
-            // More than one image: only the first is published to
-            // Facebook for now (multi-photo is future work). Record it
-            // on the post so the composer can tell the user.
-            if (count($post->images()) > 1) {
-                $post->update([
-                    'publish_note' => 'Only the first image was published; multi-photo posts are not supported yet.',
-                ]);
-            }
-
             foreach ($targets as $target) {
                 $target->update(['status' => PostTarget::STATUS_PUBLISHING]);
             }

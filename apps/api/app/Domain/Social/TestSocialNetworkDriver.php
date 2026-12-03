@@ -78,13 +78,16 @@ final class TestSocialNetworkDriver implements SocialProvider
      * Simulated publish: no HTTP call, plainly fake ids/URLs. The job
      * stores these exactly like a real provider result, so the whole
      * publish chain (claim → publish → status roll-up → retry) can be
-     * exercised end to end without a provider account.
+     * exercised end to end without a provider account. A video post
+     * gets a fake /videos/ URL; text and photo posts get /posts/.
      */
     public function publish(SocialAccount $account, Post $post): PublishResult
     {
+        $urlPath = $post->video() !== null ? 'videos' : 'posts';
+
         return new PublishResult(
             'test-'.Str::random(12),
-            'https://example.test/posts/'.Str::random(12),
+            'https://example.test/'.$urlPath.'/'.Str::random(12),
             isTest: true,
         );
     }

@@ -118,16 +118,19 @@ class FacebookProvider extends OAuth2Provider
     }
 
     /**
-     * Publish to the connected Facebook Page (Module 10, docs 7.2).
+     * Publish to the connected Facebook Page (Modules 10 + 12, docs 7.2).
      *
      * Graph v21.0, Page token from the encrypted cast — decrypted
      * server-side only, never logged, never in a response.
-     * - Text-only: POST {graph}/{page-id}/feed {message, access_token}
-     * - One image: POST {graph}/{page-id}/photos multipart
-     *   {caption: message, published: true, access_token} with the image
-     *   file read from the public disk.
-     * - More than one image: only the FIRST image is published; the job
-     *   records that in Post::$publish_note (multi-photo is future work).
+     * - Video: POST {graph}/{page-id}/videos multipart
+     *   {source: file, description: message, title, access_token}.
+     *   A video is always the only media item, so it takes priority.
+     * - One or more images: EACH image is uploaded unpublished first
+     *   (POST {graph}/{page-id}/photos multipart
+     *   {source, published: false, access_token}), then one feed post
+     *   carries them all (POST {graph}/{page-id}/feed
+     *   {message, attached_media: [{media_fbid}] (JSON), access_token}).
+     * - Text-only: POST {graph}/{page-id}/feed {message, access_token}.
      * After a successful post the permalink is fetched
      * (GET {graph}/{id}?fields=permalink_url); when it is absent the
      * fallback is https://www.facebook.com/{id}.
@@ -141,25 +144,110 @@ class FacebookProvider extends OAuth2Provider
         $message = (string) ($post->text ?? '');
         $base = rtrim((string) ($this->config['graph_base_url'] ?? 'https://graph.facebook.com/v21.0'), '/');
 
+        $video = $post->video();
+
+        if ($video !== null) {
+            return $this->publishVideo($pageId, $token, $message, $video, $base);
+        }
+
         $images = $post->images();
 
         if ($images !== []) {
-            $image = $images[0];
+            return $this->publishPhotos($pageId, $token, $message, $images, $base);
+        }
+
+        try {
+            $response = Http::timeout(30)->asForm()->post($base.'/'.$pageId.'/feed', [
+                'message' => $message,
+                'access_token' => $token,
+            ]);
+        } catch (Throwable) {
+            throw PublishFailedException::short('Facebook did not answer the publish request.');
+        }
+
+        $data = $this->requirePublishSuccess($response);
+        $providerPostId = (string) ($data['id'] ?? '');
+
+        if ($providerPostId === '') {
+            throw PublishFailedException::short('Facebook did not return a post id.');
+        }
+
+        return new PublishResult($providerPostId, $this->permalink($providerPostId, $token, $base));
+    }
+
+    /**
+     * Video post: one multipart upload to /{page-id}/videos, then the
+     * permalink lookup. The title is the first 100 chars of the
+     * message, or 'Socirova post' when there is no text.
+     *
+     * @param  array{path?: string}  $video
+     *
+     * @throws PublishFailedException
+     */
+    private function publishVideo(string $pageId, string $token, string $message, array $video, string $base): PublishResult
+    {
+        $path = (string) ($video['path'] ?? '');
+
+        if ($path === '' || !Storage::disk('public')->exists($path)) {
+            throw PublishFailedException::short('The attached video could not be found.');
+        }
+
+        $title = trim($message) !== ''
+            ? mb_substr(trim($message), 0, 100)
+            : 'Socirova post';
+
+        try {
+            // Videos can be up to 250 MB — a longer timeout than photos.
+            $response = Http::timeout(300)
+                ->attach('source', Storage::disk('public')->get($path), basename($path))
+                ->asMultipart()
+                ->post($base.'/'.$pageId.'/videos', [
+                    'description' => $message,
+                    'title' => $title,
+                    'access_token' => $token,
+                ]);
+        } catch (Throwable) {
+            throw PublishFailedException::short('Facebook did not answer the publish request.');
+        }
+
+        $data = $this->requirePublishSuccess($response);
+        $providerPostId = (string) ($data['id'] ?? '');
+
+        if ($providerPostId === '') {
+            throw PublishFailedException::short('Facebook did not return a post id.');
+        }
+
+        return new PublishResult($providerPostId, $this->permalink($providerPostId, $token, $base));
+    }
+
+    /**
+     * Multi-photo post: upload each image unpublished, then one feed
+     * post carrying them all via attached_media. A single image goes
+     * through the same sequence (Module 12) — the old direct
+     * published=true photo post is gone, so the returned id is the
+     * feed post id, not a photo id.
+     *
+     * @param  array<int, array{path?: string}>  $images
+     *
+     * @throws PublishFailedException
+     */
+    private function publishPhotos(string $pageId, string $token, string $message, array $images, string $base): PublishResult
+    {
+        $photoIds = [];
+
+        foreach ($images as $image) {
             $path = (string) ($image['path'] ?? '');
 
             if ($path === '' || !Storage::disk('public')->exists($path)) {
                 throw PublishFailedException::short('The attached image could not be found.');
             }
 
-            $filename = basename($path);
-
             try {
                 $response = Http::timeout(60)
-                    ->attach('source', Storage::disk('public')->get($path), $filename)
+                    ->attach('source', Storage::disk('public')->get($path), basename($path))
                     ->asMultipart()
                     ->post($base.'/'.$pageId.'/photos', [
-                        'caption' => $message,
-                        'published' => 'true',
+                        'published' => 'false',
                         'access_token' => $token,
                     ]);
             } catch (Throwable) {
@@ -167,20 +255,24 @@ class FacebookProvider extends OAuth2Provider
             }
 
             $data = $this->requirePublishSuccess($response);
-            $providerPostId = (string) ($data['id'] ?? '');
+            $photoId = (string) ($data['id'] ?? '');
 
-            if ($providerPostId === '') {
-                throw PublishFailedException::short('Facebook did not return a post id.');
+            if ($photoId === '') {
+                throw PublishFailedException::short('Facebook did not return a photo id.');
             }
 
-            // Photos return a photo id; the permalink lookup resolves it
-            // to the post URL the same way as a feed post.
-            return new PublishResult($providerPostId, $this->permalink($providerPostId, $token, $base));
+            $photoIds[] = $photoId;
         }
 
         try {
             $response = Http::timeout(30)->asForm()->post($base.'/'.$pageId.'/feed', [
                 'message' => $message,
+                // Graph expects attached_media as a JSON string, not
+                // form-array fields.
+                'attached_media' => json_encode(array_map(
+                    fn (string $id): array => ['media_fbid' => $id],
+                    $photoIds,
+                )),
                 'access_token' => $token,
             ]);
         } catch (Throwable) {
