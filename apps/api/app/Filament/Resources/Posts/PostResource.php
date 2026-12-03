@@ -80,7 +80,7 @@ class PostResource extends Resource
                     TextEntry::make('error')->label('Error')->placeholder('—'),
                     TextEntry::make('media')->label('Media')
                         ->formatStateUsing(fn ($state): string => is_array($state) && $state !== []
-                            ? implode("\n", array_map(fn ($item): string => (string) ($item['path'] ?? ''), $state))
+                            ? implode("\n", array_map(fn ($item): string => (($item['kind'] ?? 'image').': '.(string) ($item['path'] ?? '')), $state))
                             : '—'),
                     TextEntry::make('targets')->label('Targets')
                         ->formatStateUsing(function ($state): string {

@@ -39,10 +39,22 @@ class ContentPublishingTest extends TestCase
     /** When set, the faked Facebook feed endpoint answers with this Graph error instead of success. */
     private ?array $feedError = null;
 
+    /** When set, the faked Facebook photos endpoint answers with this Graph error instead of success. */
+    private ?array $photosError = null;
+
+    /** When set, the faked Facebook videos endpoint answers with this Graph error instead of success. */
+    private ?array $videoError = null;
+
+    /** Counter so each faked unpublished photo upload gets a distinct id. */
+    private int $photoSeq = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->feedError = null;
+        $this->photosError = null;
+        $this->videoError = null;
+        $this->photoSeq = 0;
         config()->set('social.test_provider', true);
         config()->set('ai.stub', false);
         config()->set('ai.openai.api_key', null);
@@ -185,7 +197,7 @@ class ContentPublishingTest extends TestCase
             ->count();
     }
 
-    /** Fake Graph v21.0: feed, photos, permalink lookup. */
+    /** Fake Graph v21.0: feed, photos, videos, permalink lookup. */
     private function fakeFacebook(): void
     {
         Http::fake(function ($request) {
@@ -209,9 +221,23 @@ class ContentPublishingTest extends TestCase
                 return Http::response(['id' => 'fb-page-123_67890'], 200);
             }
 
-            // Image post: POST /v21.0/{page-id}/photos
+            // Image upload: POST /v21.0/{page-id}/photos (unpublished in
+            // Module 12; each call gets a distinct fake photo id).
             if (str_ends_with($url, '/fb-page-123/photos')) {
-                return Http::response(['id' => 'fb-photo-111'], 200);
+                if ($this->photosError !== null) {
+                    return Http::response(['error' => $this->photosError], 400);
+                }
+
+                return Http::response(['id' => 'fb-photo-'.(1000 + $this->photoSeq++)], 200);
+            }
+
+            // Video upload: POST /v21.0/{page-id}/videos
+            if (str_ends_with($url, '/fb-page-123/videos')) {
+                if ($this->videoError !== null) {
+                    return Http::response(['error' => $this->videoError], 400);
+                }
+
+                return Http::response(['id' => 'fb-video-222'], 200);
             }
 
             return Http::response(['error' => ['message' => 'Unexpected Graph URL: '.$url, 'code' => 1]], 400);
@@ -377,7 +403,13 @@ class ContentPublishingTest extends TestCase
         $this->assertSame('https://www.facebook.com/permalink/67890', $target->provider_post_url);
     }
 
-    public function test_facebook_image_post_calls_photos_multipart_with_first_image_only(): void
+    /**
+     * Module 12: a single image now goes through the multi-photo flow —
+     * one unpublished upload, then one feed post carrying it via
+     * attached_media. The returned id is the FEED post id, not a
+     * photo id (the old published=true photo post is gone).
+     */
+    public function test_facebook_image_post_uploads_unpublished_then_feed_with_attached_media(): void
     {
         [$owner, $workspace, $account] = $this->setupFacebook();
         Storage::fake('public');
@@ -394,18 +426,228 @@ class ContentPublishingTest extends TestCase
 
         $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$postId.'/publish-now')->assertOk();
 
+        // One unpublished photo upload (no caption — the message lives
+        // on the feed post).
         Http::assertSent(function ($request) {
             return str_ends_with(strtok($request->url(), '?'), '/fb-page-123/photos')
                 && $request->method() === 'POST'
-                && $this->multipartField($request, 'caption') === 'Hello Facebook!'
-                && $this->multipartField($request, 'published') === 'true'
+                && $this->multipartField($request, 'published') === 'false'
                 && $this->multipartField($request, 'access_token') === 'facebook-page-token-secret'
                 && $this->multipartField($request, 'source') !== null;
+        });
+        $this->assertSame(1, $this->countRequests(
+            fn ($request) => str_ends_with(strtok($request->url(), '?'), '/fb-page-123/photos')
+        ));
+
+        // One feed post carrying the photo via attached_media (JSON).
+        Http::assertSent(function ($request) {
+            return str_ends_with(strtok($request->url(), '?'), '/fb-page-123/feed')
+                && $request->method() === 'POST'
+                && ($request->data()['message'] ?? null) === 'Hello Facebook!'
+                && ($request->data()['attached_media'] ?? null) === '[{"media_fbid":"fb-photo-1000"}]'
+                && ($request->data()['access_token'] ?? null) === 'facebook-page-token-secret';
         });
 
         $target = PostTarget::query()->where('post_id', $postId)->firstOrFail();
         $this->assertSame('published', $target->status);
-        $this->assertSame('fb-photo-111', $target->provider_post_id);
+        $this->assertSame('fb-page-123_67890', $target->provider_post_id);
+        $this->assertSame('https://www.facebook.com/permalink/67890', $target->provider_post_url);
+        $this->assertNull(Post::findOrFail($postId)->publish_note);
+    }
+
+    public function test_facebook_multi_photo_post_uploads_each_image_then_one_feed_post(): void
+    {
+        [$owner, $workspace, $account] = $this->setupFacebook();
+        Storage::fake('public');
+
+        $paths = [];
+        foreach (['one.jpg', 'two.jpg', 'three.jpg'] as $name) {
+            $upload = $this->actingAs($owner)->postJson(
+                '/api/v1/workspaces/'.$workspace->public_id.'/content/media',
+                ['file' => UploadedFile::fake()->image($name)],
+            );
+            $upload->assertCreated();
+            $paths[] = $upload->json('data.path');
+        }
+
+        $postId = $this->createPost($owner, $workspace, $account, ['media' => $paths])->json('data.post.id');
+
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$postId.'/publish-now')->assertOk();
+
+        // Three unpublished uploads, one per image.
+        $this->assertSame(3, $this->countRequests(
+            fn ($request) => str_ends_with(strtok($request->url(), '?'), '/fb-page-123/photos')
+                && $request->method() === 'POST'
+                && $this->multipartField($request, 'published') === 'false'
+        ));
+
+        // Exactly one feed post, carrying all three photo ids.
+        $this->assertSame(1, $this->countRequests(
+            fn ($request) => str_ends_with(strtok($request->url(), '?'), '/fb-page-123/feed')
+        ));
+        Http::assertSent(function ($request) {
+            return str_ends_with(strtok($request->url(), '?'), '/fb-page-123/feed')
+                && ($request->data()['attached_media'] ?? null)
+                    === '[{"media_fbid":"fb-photo-1000"},{"media_fbid":"fb-photo-1001"},{"media_fbid":"fb-photo-1002"}]';
+        });
+
+        $target = PostTarget::query()->where('post_id', $postId)->firstOrFail();
+        $this->assertSame('published', $target->status);
+        $this->assertSame('fb-page-123_67890', $target->provider_post_id);
+    }
+
+    public function test_facebook_video_post_calls_videos_with_description_and_title(): void
+    {
+        [$owner, $workspace, $account] = $this->setupFacebook();
+        Storage::fake('public');
+
+        $longText = str_repeat('Video caption. ', 10); // 150 chars — title is the first 100.
+        $upload = $this->actingAs($owner)->postJson(
+            '/api/v1/workspaces/'.$workspace->public_id.'/content/media',
+            ['file' => UploadedFile::fake()->create('clip.mp4', 100, 'video/mp4')],
+        );
+        $upload->assertCreated();
+        $upload->assertJsonPath('data.kind', 'video');
+
+        $postId = $this->createPost($owner, $workspace, $account, [
+            'text' => $longText,
+            'media' => [$upload->json('data.path')],
+        ])->json('data.post.id');
+
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$postId.'/publish-now')->assertOk();
+
+        Http::assertSent(function ($request) use ($longText) {
+            return str_ends_with(strtok($request->url(), '?'), '/fb-page-123/videos')
+                && $request->method() === 'POST'
+                // Laravel trims request input, so the stored text (and
+                // the sent description) is the trimmed caption.
+                && $this->multipartField($request, 'description') === trim($longText)
+                && $this->multipartField($request, 'title') === mb_substr($longText, 0, 100)
+                && $this->multipartField($request, 'access_token') === 'facebook-page-token-secret'
+                && $this->multipartField($request, 'source') !== null;
+        });
+        // No photo upload, no feed post for a video.
+        $this->assertSame(0, $this->countRequests(
+            fn ($request) => str_ends_with(strtok($request->url(), '?'), '/fb-page-123/photos')
+        ));
+
+        $target = PostTarget::query()->where('post_id', $postId)->firstOrFail();
+        $this->assertSame('published', $target->status);
+        $this->assertSame('fb-video-222', $target->provider_post_id);
+        $this->assertSame('https://www.facebook.com/permalink/67890', $target->provider_post_url);
+    }
+
+    public function test_facebook_video_post_without_text_uses_default_title(): void
+    {
+        [$owner, $workspace, $account] = $this->setupFacebook();
+        Storage::fake('public');
+
+        $upload = $this->actingAs($owner)->postJson(
+            '/api/v1/workspaces/'.$workspace->public_id.'/content/media',
+            ['file' => UploadedFile::fake()->create('clip.mp4', 100, 'video/mp4')],
+        );
+        $upload->assertCreated();
+
+        $postId = $this->createPost($owner, $workspace, $account, [
+            'text' => null,
+            'media' => [$upload->json('data.path')],
+        ])->json('data.post.id');
+
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$postId.'/publish-now')->assertOk();
+
+        Http::assertSent(function ($request) {
+            return str_ends_with(strtok($request->url(), '?'), '/fb-page-123/videos')
+                && $this->multipartField($request, 'title') === 'Socirova post';
+        });
+        $this->assertSame('published', PostTarget::query()->where('post_id', $postId)->firstOrFail()->status);
+    }
+
+    /**
+     * Provider-level priority: a post holding BOTH a video and an
+     * image entry (impossible via the API — PostService rejects the
+     * mix — but possible in stored data) publishes via /videos and
+     * never touches /photos.
+     */
+    public function test_video_takes_priority_over_photos_when_both_present(): void
+    {
+        [$owner, $workspace, $account] = $this->setupFacebook();
+        Storage::fake('public');
+        Storage::disk('public')->put('social-media/'.$workspace->public_id.'/clip.mp4', 'fake-video');
+        Storage::disk('public')->put('social-media/'.$workspace->public_id.'/pic.jpg', 'fake-image');
+
+        $post = Post::create([
+            'workspace_id' => $workspace->getKey(),
+            'author_id' => $owner->getKey(),
+            'text' => 'Both kinds',
+            'status' => Post::STATUS_DRAFT,
+            'media' => [
+                ['path' => 'social-media/'.$workspace->public_id.'/pic.jpg', 'kind' => 'image', 'url' => '/storage/x/pic.jpg'],
+                ['path' => 'social-media/'.$workspace->public_id.'/clip.mp4', 'kind' => 'video', 'url' => '/storage/x/clip.mp4'],
+            ],
+        ]);
+        PostTarget::create([
+            'post_id' => $post->getKey(),
+            'social_account_id' => $account->getKey(),
+            'status' => PostTarget::STATUS_PENDING,
+        ]);
+
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$post->getKey().'/publish-now')->assertOk();
+
+        $this->assertSame(1, $this->countRequests(
+            fn ($request) => str_ends_with(strtok($request->url(), '?'), '/fb-page-123/videos')
+        ));
+        $this->assertSame(0, $this->countRequests(
+            fn ($request) => str_ends_with(strtok($request->url(), '?'), '/fb-page-123/photos')
+        ));
+        $this->assertSame('published', PostTarget::query()->where('post_id', $post->getKey())->firstOrFail()->status);
+    }
+
+    public function test_token_expired_on_videos_and_photos_endpoints_maps_to_exact_wording(): void
+    {
+        [$owner, $workspace, $account] = $this->setupFacebook();
+        Storage::fake('public');
+
+        $expired = [
+            'message' => 'Error validating access token: Session has expired.',
+            'type' => 'OAuthException', 'code' => 190,
+        ];
+
+        // Expired token on the videos endpoint.
+        $this->videoError = $expired;
+        $videoUpload = $this->actingAs($owner)->postJson(
+            '/api/v1/workspaces/'.$workspace->public_id.'/content/media',
+            ['file' => UploadedFile::fake()->create('clip.mp4', 100, 'video/mp4')],
+        );
+        $videoPostId = $this->createPost($owner, $workspace, $account, [
+            'media' => [$videoUpload->json('data.path')],
+        ])->json('data.post.id');
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$videoPostId.'/publish-now')->assertOk();
+
+        $videoTarget = PostTarget::query()->where('post_id', $videoPostId)->firstOrFail();
+        $this->assertSame('failed', $videoTarget->status);
+        $this->assertSame('Token expired — reconnect your account', $videoTarget->error);
+        $this->assertSame('expired', $account->fresh()->status);
+
+        // Expired token on the photos endpoint (account re-connected first).
+        // fresh() first: this instance still thinks the status is
+        // 'connected' (the job expired it via another instance), so a
+        // plain update() would see no change and skip the query.
+        $account->fresh()->update(['status' => 'connected']);
+        $this->videoError = null;
+        $this->photosError = $expired;
+        $imageUpload = $this->actingAs($owner)->postJson(
+            '/api/v1/workspaces/'.$workspace->public_id.'/content/media',
+            ['file' => UploadedFile::fake()->image('pic.jpg')],
+        );
+        $photoPostId = $this->createPost($owner, $workspace, $account, [
+            'media' => [$imageUpload->json('data.path')],
+        ])->json('data.post.id');
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$photoPostId.'/publish-now')->assertOk();
+
+        $photoTarget = PostTarget::query()->where('post_id', $photoPostId)->firstOrFail();
+        $this->assertSame('failed', $photoTarget->status);
+        $this->assertSame('Token expired — reconnect your account', $photoTarget->error);
+        $this->assertSame('expired', $account->fresh()->status);
     }
 
     public function test_graph_error_fails_target_with_short_error_and_expired_token_message(): void
@@ -634,5 +876,110 @@ class ContentPublishingTest extends TestCase
         $this->actingAs($otherOwner)->postJson($url, [
             'file' => UploadedFile::fake()->image('photo.png'),
         ])->assertForbidden();
+    }
+
+        /**
+     * Module 12: video upload + post media rules (at most 10 images,
+     * at most one video, a video is the only media item).
+     */
+    public function test_media_upload_video_accepted_and_post_media_rules_enforced(): void
+    {
+        [$owner, $workspace, $account] = $this->setupFacebook();
+        Storage::fake('public');
+
+        $url = '/api/v1/workspaces/'.$workspace->public_id.'/content/media';
+
+        // Single video accepted, kind video.
+        $video = $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->create('clip.mp4', 100, 'video/mp4'),
+        ]);
+        $video->assertCreated();
+        $video->assertJsonPath('data.kind', 'video');
+        $videoPath = $video->json('data.path');
+        Storage::disk('public')->assertExists($videoPath);
+
+        // mov and webm are accepted too.
+        $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->create('clip.mov', 100, 'video/quicktime'),
+        ])->assertCreated()->assertJsonPath('data.kind', 'video');
+        $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->create('clip.webm', 100, 'video/webm'),
+        ])->assertCreated()->assertJsonPath('data.kind', 'video');
+
+        // Wrong video mime (avi) rejected.
+        $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->create('clip.avi', 100, 'video/x-msvideo'),
+        ])->assertStatus(422);
+
+        // Video over 250 MB (256001 KB) rejected.
+        $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->create('big.mp4', 256001, 'video/mp4'),
+        ])->assertStatus(422);
+
+        // An image is still capped at 10 MB.
+        $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->image('big.jpg')->size(11 * 1024),
+        ])->assertStatus(422);
+
+        // Single video post: accepted, stored kind is video.
+        $res = $this->createPost($owner, $workspace, $account, ['media' => [$videoPath]]);
+        $res->assertCreated();
+        $res->assertJsonPath('data.post.media.0.kind', 'video');
+
+        // Video + image mixed: 422 with the exact message.
+        $image = $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->image('pic.jpg'),
+        ]);
+        $imagePath = $image->json('data.path');
+        $mixed = $this->createPost($owner, $workspace, $account, ['media' => [$videoPath, $imagePath]]);
+        $mixed->assertStatus(422);
+        $this->assertStringContainsString(
+            'A post can have a video or photos, not both',
+            json_encode($mixed->json('errors'))
+        );
+
+        // Two videos: 422.
+        $video2 = $this->actingAs($owner)->postJson($url, [
+            'file' => UploadedFile::fake()->create('clip2.mp4', 100, 'video/mp4'),
+        ]);
+        $this->createPost($owner, $workspace, $account, [
+            'media' => [$videoPath, $video2->json('data.path')],
+        ])->assertStatus(422);
+
+        // 10 images: accepted.
+        $paths = [];
+        for ($i = 0; $i < 10; $i++) {
+            $paths[] = $this->actingAs($owner)->postJson($url, [
+                'file' => UploadedFile::fake()->image("img{$i}.jpg"),
+            ])->json('data.path');
+        }
+        $this->createPost($owner, $workspace, $account, ['media' => $paths])->assertCreated();
+
+        // 11 images: rejected (controller media max:10).
+        $paths[] = $imagePath;
+        $this->createPost($owner, $workspace, $account, ['media' => $paths])->assertStatus(422);
+    }
+
+    public function test_test_provider_video_post_gets_fake_videos_url(): void
+    {
+        [$owner, $workspace] = $this->createWorkspace();
+        $this->createSubscription($workspace);
+        $account = $this->createAccount($workspace, $owner, 'test');
+        Storage::fake('public');
+
+        $upload = $this->actingAs($owner)->postJson(
+            '/api/v1/workspaces/'.$workspace->public_id.'/content/media',
+            ['file' => UploadedFile::fake()->create('clip.mp4', 100, 'video/mp4')],
+        );
+        $upload->assertCreated();
+
+        $postId = $this->createPost($owner, $workspace, $account, [
+            'media' => [$upload->json('data.path')],
+        ])->json('data.post.id');
+        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$postId.'/publish-now')->assertOk();
+
+        $target = PostTarget::query()->where('post_id', $postId)->firstOrFail();
+        $this->assertSame('published', $target->status);
+        $this->assertStringStartsWith('https://example.test/videos/', (string) $target->provider_post_url);
     }
 }

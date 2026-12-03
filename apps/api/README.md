@@ -32,16 +32,32 @@ workspace's own timezone (`workspace.timezone`) — never trusted as UTC.
 ## Facebook publishing
 
 Graph v21.0, stored Page token, decrypted server-side only. Text-only →
-`POST /{page-id}/feed`; one image → `POST /{page-id}/photos` (multipart).
-More than one image: only the **first** image is published and the post
-gets `publish_note` saying so (multi-photo is future work). Other
-providers return an explicit "publishing not supported yet" failure.
+`POST /{page-id}/feed`; video → `POST /{page-id}/videos` (multipart,
+`description` + `title` = first 100 chars of the text, or
+`Socirova post` when empty); one or more images → each image uploaded
+unpublished (`POST /{page-id}/photos`, `published: false`), then one
+feed post carrying them all (`attached_media: [{media_fbid}]` as JSON).
+Other providers return an explicit "publishing not supported yet"
+failure.
+
+**Graph v21.0 expires Jan 21, 2027** (v27.0 is current as of Nov 2026).
+The version is pinned on purpose in Module 12 — bumping it is a
+separate job before that date, not part of this module.
 
 ## Media storage
 
 Uploads live on the `public` disk under `social-media/{workspacePublicId}/`.
-Production should move this to S3/cloud storage — the stored path shape
-stays the same, only the disk changes.
+Images: jpeg/png/webp/gif, max 10 MB. Video: mp4/mov/webm, max 250 MB —
+one video per post, and a video post has no photos (enforced in
+`PostService::createPost`, 422 otherwise). Production should move this
+to S3/cloud storage — the stored path shape stays the same, only the
+disk changes.
+
+**Deployment note (Laragon / any PHP host):** a 250 MB video upload
+needs `upload_max_filesize` and `post_max_size` raised above 250 MB in
+`php.ini` (e.g. `upload_max_filesize = 300M`, `post_max_size = 320M`),
+then restart the web server / PHP. With the stock 2 MB/8 MB limits the
+upload is rejected by PHP before Laravel ever sees it.
 
 ## AI text
 
