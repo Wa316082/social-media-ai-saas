@@ -205,21 +205,36 @@ class CampaignGenerationTest extends TestCase
         $this->createSubscription($otherWorkspace);
         $otherAccount = $this->createAccount($otherWorkspace, $otherOwner, 'test');
 
-        // Blank total_posts is a 422 — Phase 1 has no unlimited.
+        // Phase 2: total_posts is OPTIONAL — blank / null / missing
+        // means unlimited (runs until Stop), so those are 201s now;
+        // only out-of-range numbers (0, 51) are still 422s.
         $this->createCampaign($owner, $workspace, $account, ['total_posts' => ''])
-            ->assertUnprocessable();
-        $this->createCampaign($owner, $workspace, $account, ['total_posts' => 0])
-            ->assertUnprocessable();
-        $this->createCampaign($owner, $workspace, $account, ['total_posts' => 51])
-            ->assertUnprocessable();
+            ->assertCreated()
+            ->assertJsonPath('data.campaign.total_posts', null);
         $this->createCampaign($owner, $workspace, $account, ['total_posts' => null])
-            ->assertUnprocessable();
-        // Missing entirely is a 422 too.
+            ->assertCreated()
+            ->assertJsonPath('data.campaign.total_posts', null);
         $res = $this->actingAs($owner)->postJson($this->campaignsUrl($workspace), [
             'subject' => 'No total',
             'social_account_ids' => [$account->getKey()],
         ]);
-        $res->assertUnprocessable();
+        $res->assertCreated();
+        $res->assertJsonPath('data.campaign.total_posts', null);
+        $this->createCampaign($owner, $workspace, $account, ['total_posts' => 0])
+            ->assertUnprocessable();
+        $this->createCampaign($owner, $workspace, $account, ['total_posts' => 51])
+            ->assertUnprocessable();
+        // interval_hours: 0 and 25 are 422s; a missing value defaults to 2.
+        $this->createCampaign($owner, $workspace, $account, ['interval_hours' => 0])
+            ->assertUnprocessable();
+        $this->createCampaign($owner, $workspace, $account, ['interval_hours' => 25])
+            ->assertUnprocessable();
+        $this->createCampaign($owner, $workspace, $account, ['interval_hours' => 4])
+            ->assertCreated()
+            ->assertJsonPath('data.campaign.interval_hours', 4);
+        $this->createCampaign($owner, $workspace, $account)
+            ->assertCreated()
+            ->assertJsonPath('data.campaign.interval_hours', 2);
 
         $this->createCampaign($owner, $workspace, $account, ['subject' => ''])
             ->assertUnprocessable();
@@ -233,7 +248,7 @@ class CampaignGenerationTest extends TestCase
         $this->createCampaign($owner, $workspace, $account, ['social_account_ids' => []])
             ->assertUnprocessable();
 
-        $this->assertDatabaseCount('campaigns', 0);
+        $this->assertDatabaseCount('campaigns', 5);
     }
 
     public function test_create_without_subscription_is_422_with_subscription_message(): void

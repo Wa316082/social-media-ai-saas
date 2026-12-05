@@ -99,6 +99,8 @@ Route::prefix('v1')->group(function () {
                 Route::post('/', [CampaignController::class, 'store']);
                 Route::delete('/{campaignId}', [CampaignController::class, 'destroy']);
                 Route::post('/{campaignId}/generate', [CampaignController::class, 'generate']);
+                Route::post('/{campaignId}/start', [CampaignController::class, 'start']);
+                Route::post('/{campaignId}/stop', [CampaignController::class, 'stop']);
                 Route::post('/{campaignId}/posts/{postId}/approve', [CampaignController::class, 'approvePost']);
                 Route::post('/{campaignId}/posts/{postId}/reject', [CampaignController::class, 'rejectPost']);
                 Route::post('/{campaignId}/posts/{postId}/regenerate', [CampaignController::class, 'regeneratePost']);
