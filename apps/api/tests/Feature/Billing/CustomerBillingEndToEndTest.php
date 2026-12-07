@@ -8,16 +8,18 @@ use App\Domain\Billing\Services\PlanCatalogService;
 use App\Domain\Billing\Services\PlanEntitlementService;
 use App\Domain\Billing\Services\PlanLifecycleService;
 use App\Domain\Billing\Services\PlanPriceCatalogService;
+use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
  * End-to-end proof for the 4.7.5 customer flow, as far as it can go
  * without a live SSLCOMMERZ sandbox (no store credentials are configured
- * in this environment): register → login → plans → trial → status.
+ * in this environment): register → verify → login → plans → trial → status.
  * The paid-checkout leg (checkout → sandbox pay → IPN verification →
  * status shows active) is NOT covered here; it needs sandbox credentials
  * and a real gateway session — see the module report.
@@ -28,13 +30,23 @@ class CustomerBillingEndToEndTest extends TestCase
 
     public function test_register_login_plans_trial_and_status_flow(): void
     {
-        // 1. Register (issues no token) and then log in.
+        // 1. Register (issues no token). MustVerifyEmail: the account
+        // must verify its email before it can sign in, so verify via
+        // the signed route first, then log in.
         $this->postJson('/api/v1/auth/register', [
             'name' => 'E2E Customer',
             'email' => 'e2e@example.com',
             'password' => 'secret123',
             'password_confirmation' => 'secret123',
         ])->assertCreated();
+
+        $user = User::query()->where('email', 'e2e@example.com')->firstOrFail();
+        $verifyUrl = URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes(30),
+            ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())]
+        );
+        $this->getJson($verifyUrl)->assertOk();
 
         $login = $this->postJson('/api/v1/auth/login', [
             'email' => 'e2e@example.com',

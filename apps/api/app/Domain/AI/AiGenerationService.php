@@ -7,6 +7,7 @@ use App\Domain\AI\Drivers\OpenAiTextGenerator;
 use App\Domain\AI\Drivers\StubTextGenerator;
 use App\Domain\AI\Exceptions\AiProviderException;
 use App\Models\AiGeneration;
+use App\Domain\Content\UsageReservationService;
 use App\Models\BusinessProfile;
 use App\Models\User;
 use App\Models\Workspace;
@@ -51,6 +52,10 @@ final class AiGenerationService
             }
         }
 
+        // Reserve BEFORE calling the external AI provider. Concurrent requests
+        // cannot both spend the last available credit.
+        $reservation = app(UsageReservationService::class)->reserveAiText($workspace);
+
         try {
             // Business profile (Module 11 slice 1): when the workspace
             // has one, its brand facts are prepended to the prompt the
@@ -59,6 +64,7 @@ final class AiGenerationService
             // ORIGINAL prompt — the enriched prompt is never persisted.
             $result = $driver->generate($this->withBusinessContext($workspace, $prompt), $tone, $length);
         } catch (Throwable $e) {
+            app(UsageReservationService::class)->release($reservation);
             AiGeneration::create([
                 'workspace_id' => $workspace->getKey(),
                 'user_id' => $user->getKey(),
@@ -91,6 +97,8 @@ final class AiGenerationService
             'tokens' => $result['tokens'] ?? null,
             'is_test' => $isTest,
         ]);
+
+        app(UsageReservationService::class)->consume($reservation, $generation->id);
 
         return [
             'generation' => $generation,

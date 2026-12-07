@@ -102,9 +102,11 @@ final class PublishPostJob implements ShouldQueue
 
         $published = count(array_filter($statuses, fn ($s): bool => $s === PostTarget::STATUS_PUBLISHED));
         $failed = count(array_filter($statuses, fn ($s): bool => $s === PostTarget::STATUS_FAILED));
+        $uncertain = count(array_filter($statuses, fn ($s): bool => $s === PostTarget::STATUS_PUBLISHING));
 
         $fresh->update([
             'status' => match (true) {
+                $uncertain > 0 => Post::STATUS_PUBLISHING,
                 $published > 0 && $failed === 0 => Post::STATUS_PUBLISHED,
                 $published > 0 && $failed > 0 => Post::STATUS_PARTIAL,
                 default => Post::STATUS_FAILED,
@@ -164,9 +166,11 @@ final class PublishPostJob implements ShouldQueue
         } catch (Throwable) {
             // Never leak an exception message (it may carry a provider
             // body) into the stored error.
+            // The provider may have published even if our connection timed
+            // out. Keep this target unclaimable until reconciled by a human.
             $target->update([
-                'status' => PostTarget::STATUS_FAILED,
-                'error' => 'Publishing failed. Please try again.',
+                'status' => PostTarget::STATUS_PUBLISHING,
+                'error' => 'Result uncertain. Check the provider before retrying.',
             ]);
         }
     }

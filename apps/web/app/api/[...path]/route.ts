@@ -1,3 +1,4 @@
+import { isSafeWriteOrigin } from "@/lib/same-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { API_BASE_URL, SESSION_COOKIE } from "@/lib/api-server";
 
@@ -30,6 +31,10 @@ async function proxy(
       { success: false, message: "Not signed in." },
       { status: 401 },
     );
+  }
+
+  if (!isSafeWriteOrigin(request)) {
+    return NextResponse.json({ success: false, message: "Forbidden origin." }, { status: 403 });
   }
 
   const { path } = await context.params;
