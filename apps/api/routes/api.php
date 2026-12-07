@@ -5,7 +5,10 @@ use App\Http\Controllers\Api\V1\Ai\BusinessProfileController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Auth\VerifyCustomerEmailController;
+use App\Http\Controllers\Api\V1\Auth\ResendVerificationController;
 use App\Http\Controllers\Api\V1\Billing\PublicPlanCatalogController;
+use App\Http\Controllers\Api\V1\Billing\PublicPricingController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCallbackController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzCheckoutController;
 use App\Http\Controllers\Api\V1\Billing\SslCommerzRenewalCheckoutController;
@@ -20,18 +23,29 @@ use App\Http\Controllers\Api\V1\Content\PostController;
 use App\Http\Controllers\Api\V1\Social\SocialAccountController;
 use App\Http\Controllers\Api\V1\Social\SocialCallbackController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
+use App\Http\Controllers\Api\V1\WorkspaceTeamController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\PublicContactController;
 
 
 Route::prefix('v1')->group(function () {
 
     Route::get('/health', HealthController::class);
+    Route::get('/public/plans', PublicPricingController::class)->middleware('throttle:api-read');
+    Route::post('/contact', PublicContactController::class)->middleware('throttle:5,1');
     Route::middleware('throttle:auth')->group(function () {
         Route::post('/auth/register', RegisterController::class);
         Route::post('/auth/login', LoginController::class);
+        Route::post('/auth/email/resend', ResendVerificationController::class);
     });
+
+    // Public signed route used by Laravel's MustVerifyEmail notification.
+    // A valid signature + email hash is required; never trust the user id alone.
+    Route::get('/auth/email/verify/{id}/{hash}', VerifyCustomerEmailController::class)
+        ->middleware(['signed', 'throttle:auth'])
+        ->name('verification.verify');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/auth/logout', LogoutController::class)->middleware('throttle:api-write');
@@ -42,6 +56,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:api-write');
         Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])->middleware('throttle:api-read');
         Route::get('/billing/plans', PublicPlanCatalogController::class)->middleware('throttle:api-read');
+
+        Route::get('/team/invitations', [WorkspaceTeamController::class, 'pending'])->middleware('throttle:api-read');
+
+        Route::prefix('/workspaces/{workspacePublicId}/team')->group(function () {
+            Route::get('/', [WorkspaceTeamController::class, 'index'])->middleware('throttle:api-read');
+            Route::post('/invitations', [WorkspaceTeamController::class, 'invite'])->middleware('throttle:api-write');
+            Route::post('/accept', [WorkspaceTeamController::class, 'accept'])->middleware('throttle:api-write');
+            Route::patch('/{memberId}', [WorkspaceTeamController::class, 'update'])->middleware('throttle:api-write');
+            Route::delete('/{memberId}', [WorkspaceTeamController::class, 'remove'])->middleware('throttle:api-write');
+        });
 
         Route::prefix('/workspaces/{workspacePublicId}/billing')->group(function () {
             Route::middleware('throttle:api-write')->group(function () {
@@ -99,6 +123,8 @@ Route::prefix('v1')->group(function () {
                 Route::post('/', [CampaignController::class, 'store']);
                 Route::delete('/{campaignId}', [CampaignController::class, 'destroy']);
                 Route::post('/{campaignId}/generate', [CampaignController::class, 'generate']);
+                Route::post('/{campaignId}/start', [CampaignController::class, 'start']);
+                Route::post('/{campaignId}/stop', [CampaignController::class, 'stop']);
                 Route::post('/{campaignId}/posts/{postId}/approve', [CampaignController::class, 'approvePost']);
                 Route::post('/{campaignId}/posts/{postId}/reject', [CampaignController::class, 'rejectPost']);
                 Route::post('/{campaignId}/posts/{postId}/regenerate', [CampaignController::class, 'regeneratePost']);

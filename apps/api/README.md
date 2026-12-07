@@ -2,13 +2,12 @@
 
 ## Scheduling + auto-publish (run these on the host)
 
-Scheduled posts are published by two pieces — neither is registered in
-the Laravel scheduler, because no server cron is assumed:
+Scheduled posts are published by two pieces:
 
 ```bash
 # Every minute (Windows Task Scheduler / Laragon, or cron):
 php artisan posts:publish-due
-# And keep a queue worker running (QUEUE_CONNECTION=database):
+# And keep a queue worker running (QUEUE_CONNECTION=redis since Phase 2):
 php artisan queue:work
 ```
 
@@ -22,6 +21,62 @@ published target is never re-published.
 **Known edge (future work — reconcile step):** if a provider call
 succeeds but the response is lost (timeout after the post went live),
 the target stays `publishing` and is never retried automatically.
+
+## Phase 2 — automated campaigns + Redis queues
+
+Campaigns can run on their own: pick an interval (1–24 hours, default
+2), a post limit or blank for unlimited, press Start, and the loop
+generates ONE fresh post per interval and publishes it automatically —
+no manual approval in auto mode. The first post goes out after the
+first interval, never on Start. Stop halts it; a limited campaign
+completes itself after that many published posts. Credit (or post)
+exhaustion mid-campaign stops it with `last_error` set.
+
+The loop is driven by `campaigns:publish-due`, registered in the
+Laravel scheduler (`routes/console.php`, every minute):
+
+```bash
+php artisan schedule:work
+# — or a host entry, mirroring posts:publish-due:
+# * * * * * php /path/to/apps/api/artisan campaigns:publish-due
+```
+
+### Redis (queue driver since Phase 2)
+
+`QUEUE_CONNECTION=redis` (phpredis client) is the default in
+`config/queue.php` and `.env.example`. The queue worker and the
+scheduler must both be running or nothing auto-publishes.
+
+**On this VM / Linux:** install the server and the PHP extension,
+then start Redis:
+
+```bash
+sudo apt-get install redis-server php8.3-redis
+sudo service redis-server start   # or: redis-server --daemonize yes
+```
+
+**On Windows / Laragon:** Laragon Full ships the Redis server binary
+(`C:\laragon\bin\redis\...\redis-server.exe`, port 6379 — enable it
+under Preferences → Services & Ports), BUT the PHP extension does NOT
+come with Laragon. Download `php_redis.dll` from PECL
+(pecl.php.net/package/redis), picking the build that matches your PHP
+version (check it on the Laragon dashboard) and thread safety (TS vs
+NTS — also shown on the dashboard), copy it into your PHP `ext`
+folder (e.g. `C:\laragon\bin\php\php-8.3.x\ext`), add
+`extension=php_redis.dll` to `php.ini`, and restart Laragon. Then set
+in `apps/api/.env`:
+
+```dotenv
+QUEUE_CONNECTION=redis
+REDIS_CLIENT=phpredis
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+```
+
+(Alternative if the DLL is a hassle: Predis, a pure-PHP client —
+`composer require predis/predis` and `REDIS_CLIENT=predis`. The
+database queue driver still works too, but Phase 2 was built for
+Redis.)
 
 ## Timezones
 
@@ -102,7 +157,7 @@ before publishing. Lifecycle: `draft` → `generating` →
   only (else 422). Flips the campaign to `generating`, dispatches
   `GenerateCampaignPostsJob` and answers 202 — generation never runs
   in the HTTP request. Keep a queue worker running (see above);
-  `QUEUE_CONNECTION=database`.
+  `QUEUE_CONNECTION=redis` since Phase 2.
 - `POST .../campaigns/{campaignId}/posts/{postId}/approve` — sets
   `approved_at`; when the last pending draft is decided the campaign
   becomes `ready`.

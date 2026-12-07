@@ -22,15 +22,17 @@ import { useToast } from "@/lib/toast";
 import { useWorkspaces } from "@/lib/useWorkspaces";
 
 /**
- * Campaign detail (Module 11 Phase 1): the campaign header (subject,
- * status pill, progress, last_error, Generate when draft, Delete) and
- * its generated posts, each with Approve / Reject / Regenerate and —
- * once approved — Publish now (the existing publish-now API, which
- * refuses unapproved campaign drafts server-side too).
+ * Campaign detail (Module 11 Phase 1 + Phase 2 auto-scheduling): the
+ * campaign header (subject, status pill, progress, interval, next
+ * run, last_error, Generate when draft, Start auto / Stop, Delete)
+ * and its generated posts, each with Approve / Reject / Regenerate
+ * and — once approved — Publish now (the existing publish-now API,
+ * which refuses unapproved campaign drafts server-side too).
  *
  * While a campaign is generating, the page polls every 5 seconds so
- * the drafts appear without a manual refresh; polling stops once the
- * campaign leaves `generating`.
+ * the drafts appear without a manual refresh; while it is active it
+ * polls every 30 seconds so progress and the next-run time stay
+ * fresh. Polling stops once the campaign leaves those states.
  */
 
 function apiErrorMessage(err: unknown, fallback: string): string {
@@ -61,7 +63,30 @@ function statusLabel(status: Campaign["status"]): string {
       return "Awaiting approval";
     case "ready":
       return "Ready";
+    case "active":
+      return "Active";
+    case "completed":
+      return "Completed";
+    case "stopped":
+      return "Stopped";
   }
+}
+
+/**
+ * How long until the campaign's next scheduled post, from an ISO
+ * timestamp: "1h 20m", "45m", "2h", or "due now" when it is past.
+ * Returns null when the timestamp is missing or unparseable.
+ */
+function formatNextRunGap(nextRunAt: string | null): string | null {
+  if (!nextRunAt) return null;
+  const ms = new Date(nextRunAt).getTime() - Date.now();
+  if (Number.isNaN(ms)) return null;
+  if (ms <= 0) return "due now";
+  const hours = Math.floor(ms / 3_600_000);
+  const minutes = Math.round((ms % 3_600_000) / 60_000);
+  if (hours === 0) return `${minutes}m`;
+  if (minutes === 0) return `${hours}h`;
+  return `${hours}h ${minutes}m`;
 }
 
 export default function CampaignDetailPage() {
@@ -77,6 +102,7 @@ export default function CampaignDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [generateBusy, setGenerateBusy] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
   const [armedDelete, setArmedDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [busyPostId, setBusyPostId] = useState<number | null>(null);
@@ -106,9 +132,16 @@ export default function CampaignDetailPage() {
   }, [load]);
 
   // While the job is generating, poll so the drafts show up on their own.
+  // While the campaign is active, poll more slowly so progress and the
+  // next-run time stay fresh as posts go out.
   useEffect(() => {
-    if (campaign?.status !== "generating") return;
-    const timer = setInterval(() => void load(), 5000);
+    if (campaign?.status !== "generating" && campaign?.status !== "active") {
+      return;
+    }
+    const timer = setInterval(
+      () => void load(),
+      campaign.status === "generating" ? 5000 : 30000,
+    );
     return () => clearInterval(timer);
   }, [campaign?.status, load]);
 
@@ -126,6 +159,42 @@ export default function CampaignDetailPage() {
       toast("error", apiErrorMessage(err, "Could not start generation."));
     } finally {
       setGenerateBusy(false);
+    }
+  }
+
+  async function startAuto() {
+    if (!selectedId || !campaign) return;
+    setAutoBusy(true);
+    try {
+      const res = await apiPost<{ campaign: Campaign }>(
+        `/workspaces/${selectedId}/campaigns/${campaign.id}/start`,
+        {},
+      );
+      setCampaign(res.campaign);
+      toast("success", "Auto-publishing started — one fresh post per interval.");
+      await load();
+    } catch (err) {
+      toast("error", apiErrorMessage(err, "Could not start the campaign."));
+    } finally {
+      setAutoBusy(false);
+    }
+  }
+
+  async function stopAuto() {
+    if (!selectedId || !campaign) return;
+    setAutoBusy(true);
+    try {
+      const res = await apiPost<{ campaign: Campaign }>(
+        `/workspaces/${selectedId}/campaigns/${campaign.id}/stop`,
+        {},
+      );
+      setCampaign(res.campaign);
+      toast("success", "Campaign stopped — no more posts will go out.");
+      await load();
+    } catch (err) {
+      toast("error", apiErrorMessage(err, "Could not stop the campaign."));
+    } finally {
+      setAutoBusy(false);
     }
   }
 
@@ -235,13 +304,24 @@ export default function CampaignDetailPage() {
             {statusLabel(campaign.status)}
           </span>
           <span className="text-sm font-bold text-plum-mid">
-            {campaign.generated_count} of {campaign.total_posts} posts generated
-            · {approved} approved
+            {campaign.generated_count} of{" "}
+            {campaign.total_posts === null
+              ? "unlimited"
+              : campaign.total_posts}{" "}
+            posts generated · {approved} approved
           </span>
           <span className="text-sm font-bold text-plum-mid">
             Created {formatDate(campaign.created_at)}
           </span>
         </div>
+        <p className="mt-1 text-sm font-bold text-plum-mid">
+          {campaign.total_posts === null
+            ? `Post ${campaign.published_count} · unlimited`
+            : `Post ${campaign.published_count} of ${campaign.total_posts}`}{" "}
+          · Every {campaign.interval_hours}h
+          {campaign.next_run_at &&
+            ` · next post in ${formatNextRunGap(campaign.next_run_at) ?? "—"}`}
+        </p>
         {campaign.last_error && (
           <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
             {campaign.last_error}
@@ -256,6 +336,26 @@ export default function CampaignDetailPage() {
               className={btnDark}
             >
               {generateBusy ? "Starting…" : "Generate posts"}
+            </button>
+          )}
+          {(campaign.status === "draft" || campaign.status === "stopped") && (
+            <button
+              type="button"
+              onClick={() => void startAuto()}
+              disabled={autoBusy}
+              className={btnDark}
+            >
+              {autoBusy ? "Starting…" : "Start auto"}
+            </button>
+          )}
+          {campaign.status === "active" && (
+            <button
+              type="button"
+              onClick={() => void stopAuto()}
+              disabled={autoBusy}
+              className={btnDark}
+            >
+              {autoBusy ? "Stopping…" : "Stop"}
             </button>
           )}
           {armedDelete ? (
@@ -299,8 +399,12 @@ export default function CampaignDetailPage() {
         )}
         {campaign.status === "draft" && posts.length === 0 && (
           <p className="mt-4 text-sm font-bold text-plum-mid">
-            No posts yet — press “Generate posts” to write {campaign.total_posts}{" "}
-            draft{campaign.total_posts === 1 ? "" : "s"} with AI.
+            No posts yet — press “Generate posts” to write{" "}
+            {campaign.total_posts === null
+              ? "drafts"
+              : `${campaign.total_posts} draft${campaign.total_posts === 1 ? "" : "s"}`}{" "}
+            with AI, or press “Start auto” to publish one fresh post every{" "}
+            {campaign.interval_hours}h.
           </p>
         )}
         {posts.length > 0 && (

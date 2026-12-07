@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Content;
 
 use App\Domain\Content\PostPresenter;
 use App\Domain\Content\PostService;
+use App\Domain\Content\SchedulingQuotaService;
 use App\Http\Controllers\Api\V1\Billing\Concerns\CustomerBilling;
 use App\Http\Controllers\Controller;
 use App\Jobs\PublishPostJob;
@@ -138,10 +139,7 @@ final class PostController extends Controller
         $workspace = $post->workspace;
         $scheduledAt = $this->posts->parseScheduledAt($data['scheduled_at'], $workspace);
 
-        $post->update([
-            'status' => Post::STATUS_SCHEDULED,
-            'scheduled_at' => $scheduledAt,
-        ]);
+        $post = app(SchedulingQuotaService::class)->schedule($post, $scheduledAt);
 
         return ApiResponse::success(
             ['post' => PostPresenter::toArray($post->fresh(['targets.socialAccount']))],

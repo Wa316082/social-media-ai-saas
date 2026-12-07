@@ -2,7 +2,9 @@
 
 namespace App\Domain\Content;
 
+use App\Domain\Social\PublishingCapabilities;
 use App\Models\Post;
+use Illuminate\Support\Facades\DB;
 use App\Models\PostTarget;
 use App\Models\SocialAccount;
 use App\Models\User;
@@ -69,7 +71,7 @@ final class PostService
     {
         // Entitlement first: a workspace without current access gets the
         // subscription message, not a silent draft.
-        $this->usage->checkScheduledPosts($workspace);
+        $this->usage->requireContentAccess($workspace);
 
         if (($text === null || trim($text) === '') && $mediaPaths === []) {
             throw ValidationException::withMessages([
@@ -158,7 +160,22 @@ final class PostService
                     'social_account_ids' => ["Social account {$account->provider} ({$account->name}) is not connected."],
                 ]);
             }
+            PublishingCapabilities::assertCanPublish(
+                $account,
+                $imageCount,
+                $videoCount
+            );
         }
+
+        // Serialize scheduling inside the workspace lock. Two concurrent
+        // requests cannot both claim the last available monthly slot.
+        return DB::transaction(function () use (
+            $workspace, $author, $text, $media, $accounts, $scheduledAt
+        ): Post {
+            $locked = Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
+            if ($scheduledAt !== null) {
+                $this->usage->checkScheduledPosts($locked, $scheduledAt);
+            }
 
         $post = Post::create([
             'workspace_id' => $workspace->getKey(),
@@ -178,5 +195,6 @@ final class PostService
         }
 
         return $post->fresh(['targets.socialAccount']);
+        }, attempts: 3);
     }
 }

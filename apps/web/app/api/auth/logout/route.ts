@@ -1,3 +1,4 @@
+import { isSafeWriteOrigin } from "@/lib/same-origin";
 import { NextRequest, NextResponse } from "next/server";
 import {
   API_BASE_URL,
@@ -15,6 +16,10 @@ import {
  * revocation was confirmed (`revoked`), so the UI can say so honestly.
  */
 export async function POST(request: NextRequest) {
+  if (!isSafeWriteOrigin(request)) {
+    return NextResponse.json({ message: "Forbidden origin." }, { status: 403 });
+  }
+
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   let revoked = false;
 

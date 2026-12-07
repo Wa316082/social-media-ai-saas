@@ -36,6 +36,14 @@ use Illuminate\Validation\ValidationException;
  * Phase 1 only: total_posts is REQUIRED 1–50 (blank = 422, no
  * unlimited), and there is no scheduling or auto-publish — approved
  * posts publish through the existing publish-now endpoint.
+ *
+ * Phase 2: total_posts is OPTIONAL (a number 1–50 = the campaign
+ * auto-completes after that many published posts; blank/null =
+ * unlimited until Stop), interval_hours is user-picked 1–24
+ * (default 2), and POST /start / /stop run the auto loop: start
+ * flips a draft (or stopped) campaign to `active` with next_run_at =
+ * now + interval, stop flips an active campaign to `stopped`. The
+ * first auto post goes out after the first interval — never on start.
  */
 final class CampaignController extends Controller
 {
@@ -85,9 +93,13 @@ final class CampaignController extends Controller
 
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:2000'],
-            // REQUIRED 1–50: a missing or blank value is a 422, never
-            // silently unlimited (unlimited arrives with Phase 2).
-            'total_posts' => ['required', 'integer', 'min:1', 'max:50'],
+            // Phase 2: OPTIONAL 1–50 — a missing or blank value means
+            // unlimited (runs until Stop); a number auto-completes the
+            // campaign after that many published posts.
+            'total_posts' => ['nullable', 'integer', 'min:1', 'max:50'],
+            // User-picked gap between auto posts, 1–24 hours, default
+            // 2. Never a fixed interval.
+            'interval_hours' => ['nullable', 'integer', 'min:1', 'max:24'],
             'social_account_ids' => ['required', 'array', 'min:1'],
             'social_account_ids.*' => [
                 'required',
@@ -100,7 +112,8 @@ final class CampaignController extends Controller
             'workspace_id' => $workspace->getKey(),
             'created_by' => $request->user()->getKey(),
             'subject' => $data['subject'],
-            'total_posts' => $data['total_posts'],
+            'total_posts' => $data['total_posts'] ?? null,
+            'interval_hours' => $data['interval_hours'] ?? 2,
             'social_account_ids' => array_values((array) $data['social_account_ids']),
             'status' => Campaign::STATUS_DRAFT,
         ]);
@@ -148,6 +161,67 @@ final class CampaignController extends Controller
         $campaign->delete();
 
         return ApiResponse::success(['deleted' => true], 'Campaign deleted.');
+    }
+
+    /**
+     * Start the auto loop (Phase 2): a draft — or a stopped campaign
+     * that still has posts left — becomes `active` with the next post
+     * due after one interval. Nothing publishes on start itself.
+     * Restarting a completed campaign is refused: its limit was
+     * reached, so a new campaign is the way to post more.
+     */
+    public function start(Request $request, string $workspacePublicId, int $campaignId): JsonResponse
+    {
+        $campaign = $this->workspaceCampaign($request, $workspacePublicId, $campaignId);
+
+        if (!in_array($campaign->status, [Campaign::STATUS_DRAFT, Campaign::STATUS_STOPPED], true)) {
+            throw ValidationException::withMessages([
+                'status' => ["Only a draft or stopped campaign can be started (current status: {$campaign->status})."],
+            ]);
+        }
+
+        if ($campaign->social_account_ids === []) {
+            throw ValidationException::withMessages([
+                'social_account_ids' => ['This campaign has no social accounts to publish to.'],
+            ]);
+        }
+
+        $campaign->update([
+            'status' => Campaign::STATUS_ACTIVE,
+            'next_run_at' => now()->addHours((int) $campaign->interval_hours),
+            'last_error' => null,
+        ]);
+
+        return ApiResponse::success(
+            ['campaign' => CampaignPresenter::toArray($campaign->fresh())],
+            'Auto-publishing started. The first post goes out after the first interval.',
+        );
+    }
+
+    /**
+     * Stop the auto loop (Phase 2): an active campaign becomes
+     * `stopped` and no further post is due. Published posts stay
+     * published; a stopped campaign can be started again.
+     */
+    public function stop(Request $request, string $workspacePublicId, int $campaignId): JsonResponse
+    {
+        $campaign = $this->workspaceCampaign($request, $workspacePublicId, $campaignId);
+
+        if ($campaign->status !== Campaign::STATUS_ACTIVE) {
+            throw ValidationException::withMessages([
+                'status' => ["Only an active campaign can be stopped (current status: {$campaign->status})."],
+            ]);
+        }
+
+        $campaign->update([
+            'status' => Campaign::STATUS_STOPPED,
+            'next_run_at' => null,
+        ]);
+
+        return ApiResponse::success(
+            ['campaign' => CampaignPresenter::toArray($campaign->fresh())],
+            'Auto-publishing stopped.',
+        );
     }
 
     public function generate(Request $request, string $workspacePublicId, int $campaignId): JsonResponse

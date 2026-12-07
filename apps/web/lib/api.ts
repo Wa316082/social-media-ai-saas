@@ -151,6 +151,10 @@ export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "PUT", body: JSON.stringify(body) });
 }
 
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+}
+
 export function apiDelete<T>(path: string): Promise<T> {
   return request<T>(path, { method: "DELETE" });
 }
@@ -567,33 +571,50 @@ export interface BusinessProfileInput {
 }
 
 /* ------------------------------------------------------------------ */
-/* Campaigns (Module 11 Phase 1) — a subject + a fixed number of      */
-/* posts to generate (1–50, required), approved by hand before         */
-/* publishing. Automatic scheduling comes in Phase 2.                 */
+/* Campaigns (Module 11 Phase 1 + Phase 2 auto-scheduling) — a        */
+/* subject + an optional number of posts (1–50, or null = unlimited  */
+/* until stopped) generated on a schedule: one fresh post every       */
+/* interval_hours (1–24, default 2), published automatically with no  */
+/* manual approval while the campaign is active. The manual flow      */
+/* (generate → approve by hand → publish) still works on drafts.      */
 /* ------------------------------------------------------------------ */
 
 export type CampaignStatus =
   | "draft"
   | "generating"
   | "awaiting_approval"
-  | "ready";
+  | "ready"
+  | "active"
+  | "completed"
+  | "stopped";
 
 export interface Campaign {
   id: number;
   subject: string;
-  total_posts: number;
+  /** Null = unlimited: keep posting until the campaign is stopped. */
+  total_posts: number | null;
+  /** Hours between auto-published posts, 1–24 (default 2). */
+  interval_hours: number;
+  /** Set only while active: when the next post is due. */
+  next_run_at: string | null;
   status: CampaignStatus;
   last_error: string | null;
   social_account_ids: number[];
   generated_count: number;
   approved_count: number;
+  published_count: number;
   created_at: string;
 }
 
-/** POST .../campaigns. `total_posts` is required, 1–50, no unlimited in Phase 1. */
+/**
+ * POST .../campaigns. `total_posts` is optional — blank/null means
+ * unlimited until stopped. `interval_hours` is optional, 1–24,
+ * default 2.
+ */
 export interface CreateCampaignInput {
   subject: string;
-  total_posts: number;
+  total_posts?: number | null;
+  interval_hours?: number;
   social_account_ids: number[];
 }
 

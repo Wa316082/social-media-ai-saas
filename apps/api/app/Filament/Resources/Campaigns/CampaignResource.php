@@ -38,13 +38,16 @@ class CampaignResource extends Resource
                 TextColumn::make('subject')->label('Subject')->limit(60)->searchable(),
                 TextColumn::make('status')->badge()->color(
                     fn (string $state): string => match ($state) {
-                        'ready' => 'success',
+                        'ready', 'active' => 'success',
                         'awaiting_approval' => 'warning',
                         'generating' => 'info',
+                        'completed' => 'info',
                         default => 'gray',
                     }
                 ),
-                TextColumn::make('total_posts')->label('Posts')->sortable(),
+                TextColumn::make('total_posts')->label('Posts')->sortable()->placeholder('∞'),
+                TextColumn::make('interval_hours')->label('Every (h)')->sortable(),
+                TextColumn::make('next_run_at')->label('Next post')->dateTime()->sortable()->placeholder('—'),
                 TextColumn::make('posts_count')->label('Generated')->counts('posts')->sortable(),
                 TextColumn::make('last_error')->label('Last Error')->limit(60)->placeholder('—'),
                 TextColumn::make('created_at')->label('Created')->dateTime()->sortable(),
@@ -55,6 +58,9 @@ class CampaignResource extends Resource
                     'generating' => 'Generating',
                     'awaiting_approval' => 'Awaiting Approval',
                     'ready' => 'Ready',
+                    'active' => 'Active (auto)',
+                    'completed' => 'Completed',
+                    'stopped' => 'Stopped',
                 ]),
             ])
             ->recordActions([ViewAction::make()])
@@ -70,7 +76,9 @@ class CampaignResource extends Resource
                     TextEntry::make('workspace.name')->label('Workspace'),
                     TextEntry::make('subject')->label('Subject'),
                     TextEntry::make('status')->badge(),
-                    TextEntry::make('total_posts')->label('Posts Requested'),
+                    TextEntry::make('total_posts')->label('Posts Requested')->placeholder('∞ (unlimited)'),
+                    TextEntry::make('interval_hours')->label('Interval (hours)'),
+                    TextEntry::make('next_run_at')->label('Next auto post')->dateTime()->placeholder('—'),
                     TextEntry::make('posts_count')->label('Posts Generated')->state(
                         fn (Campaign $record): int => $record->posts()->count()
                     ),

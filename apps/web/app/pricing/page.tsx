@@ -1,183 +1,130 @@
 import type { Metadata } from "next";
-import SectionHeading from "@/components/SectionHeading";
-import CtaButton from "@/components/CtaButton";
-import PricingCard from "@/components/PricingCard";
-import FaqAccordion from "@/components/FaqAccordion";
-import { PRICING_TIERS, TRIAL_NOTE } from "@/lib/pricing";
-import { SITE_URL } from "@/lib/site";
+import Link from "next/link";
+import { API_BASE_URL } from "@/lib/api-server";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Pricing",
-  description:
-    "Socirova pricing: Starter, Growth, and Agency plans with a free trial (one per workspace). Compare social accounts, brands, team members, scheduled posts, AI credits, storage, and approvals.",
-  alternates: { canonical: `${SITE_URL}/pricing` },
-  openGraph: {
-    title: "Pricing | Socirova",
-    description:
-      "Starter, Growth, and Agency plans with a free trial (one per workspace). Compare plans and pick the one that fits.",
-    type: "website",
-    siteName: "Socirova",
-    url: `${SITE_URL}/pricing`,
-  },
-  twitter: {
-    card: "summary",
-    title: "Pricing | Socirova",
-    description:
-      "Starter, Growth, and Agency plans with a free trial (one per workspace).",
-  },
-  robots: { index: true, follow: true },
+  title: "Plans and Pricing | Socirova",
+  description: "Compare Socirova's published subscription plans, AI credits, social accounts and billing options.",
 };
 
-const COMPARISON_ROWS: Array<{
-  label: string;
-  values: [string, string, string];
-}> = [
-  { label: "Connected social accounts", values: ["3", "10", "30"] },
-  { label: "Brands / workspaces", values: ["1", "3", "10"] },
-  { label: "Team members", values: ["1", "5", "15"] },
-  { label: "Scheduled posts per month", values: ["50", "200", "1,000"] },
-  {
-    label: "AI text and image credits per month",
-    values: ["20", "100", "500"],
-  },
-  { label: "Storage", values: ["1 GB", "10 GB", "50 GB"] },
-  {
-    label: "Approval workflow",
-    values: ["—", "Included", "Included"],
-  },
+type Price = {
+  id: number;
+  currency: string;
+  billing_interval: "monthly" | "yearly";
+  amount_minor: number;
+  gateway_eligible: boolean;
+};
+type Entitlement = { enabled: boolean; limit: number | null };
+type Plan = {
+  id: string;
+  name: string;
+  description: string | null;
+  trial_days: number;
+  prices: Price[];
+  entitlements: Record<string, Entitlement>;
+};
+
+async function plans(): Promise<Plan[] | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/public/plans`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data?: { plans?: Plan[] } };
+    return body.data?.plans ?? [];
+  } catch {
+    return null;
+  }
+}
+
+function allowance(plan: Plan, key: string): string {
+  const feature = plan.entitlements[key];
+  if (!feature?.enabled) return "Not included";
+  if (key.endsWith(".enabled")) return "Included";
+  return feature.limit === null ? "Unlimited" : feature.limit.toLocaleString();
+}
+
+const featureLabels: Array<[string, string]> = [
+  ["social_accounts.max", "Connected social accounts"],
+  ["brands.max", "Brands"],
+  ["team_members.max", "Team seats"],
+  ["scheduled_posts.monthly", "Scheduled posts / month"],
+  ["ai_text_credits.monthly", "AI text credits / month"],
+  ["ai_image_credits.monthly", "AI image credits / month"],
+  ["storage_bytes.max", "Storage (bytes)"],
+  ["approval_workflow.enabled", "Approval workflow"],
 ];
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const catalog = await plans();
+
   return (
-    <>
-      <section className="bg-lilac pt-12 pb-14">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <h1 className="text-4xl leading-[1.08] font-extrabold tracking-tight text-plum-dark sm:text-5xl">
-            Pricing
-          </h1>
-          <p className="mt-4 text-lg leading-relaxed font-medium text-plum-mid">
-            Three plans, one free trial per workspace. Pick the plan that fits
-            the number of accounts, brands, and teammates you manage.
+    <main className="min-h-screen bg-paper py-14">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <header className="mb-10 max-w-3xl">
+          <h1 className="text-4xl font-extrabold tracking-tight text-plum-dark">Socirova pricing</h1>
+          <p className="mt-3 text-base text-plum-mid">
+            Live published plans and feature allowances from the Socirova platform.
           </p>
-          <p className="mt-5 rounded-[20px] bg-white px-5 py-4 text-sm leading-relaxed font-bold text-plum-dark shadow-sm">
-            Prices shown on this page are placeholders — to be confirmed
-            before launch. The live plan catalog and prices in the billing
-            portal always come from the API, and only BDT prices in the
-            SSLCOMMERZ range can be purchased there.
-          </p>
-        </div>
-      </section>
+        </header>
 
-      <section aria-label="Plan comparison" className="bg-paper py-14">
-        <div className="mx-auto grid max-w-6xl gap-5 px-4 sm:px-6 md:grid-cols-3">
-          {PRICING_TIERS.map((tier) => (
-            <PricingCard key={tier.name} tier={tier} />
-          ))}
-        </div>
-      </section>
-
-      <section className="bg-paper pb-14">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionHeading
-            eyebrow="Compare"
-            title="Compare plans side by side"
-          />
-          <div className="mt-8 overflow-x-auto rounded-[24px] bg-white shadow-sm">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead>
-                <tr className="bg-lilac text-plum-dark">
-                  <th scope="col" className="px-5 py-4 font-extrabold">Feature</th>
-                  <th scope="col" className="px-5 py-4 font-extrabold">Starter</th>
-                  <th scope="col" className="px-5 py-4 font-extrabold">Growth</th>
-                  <th scope="col" className="px-5 py-4 font-extrabold">Agency</th>
-                </tr>
-              </thead>
-              <tbody className="font-medium text-plum-mid">
-                <tr className="border-t border-mist">
-                  <th scope="row" className="px-5 py-3.5 font-bold text-plum-dark">
-                    Monthly price (placeholder)
-                  </th>
-                  <td className="px-5 py-3.5">$19</td>
-                  <td className="px-5 py-3.5">$49</td>
-                  <td className="px-5 py-3.5">$99</td>
-                </tr>
-                {COMPARISON_ROWS.map((row) => (
-                  <tr key={row.label} className="border-t border-mist">
-                    <th scope="row" className="px-5 py-3.5 font-bold text-plum-dark">
-                      {row.label}
-                    </th>
-                    {row.values.map((value, i) => (
-                      <td key={i} className="px-5 py-3.5">{value}</td>
+        {catalog === null ? (
+          <section role="alert" className="rounded-3xl bg-white p-8 text-plum-mid">
+            Pricing is temporarily unavailable. Please try again shortly.
+          </section>
+        ) : catalog.length === 0 ? (
+          <section className="rounded-3xl bg-white p-8 text-plum-mid">
+            No subscription plans are published yet. Contact our team for launch updates.
+          </section>
+        ) : (
+          <section className="grid gap-5 md:grid-cols-2 lg:grid-cols-3" aria-label="Subscription plans">
+            {catalog.map((plan) => {
+              const bdt = plan.prices.filter((price) => price.currency === "BDT");
+              const other = plan.prices.filter((price) => price.currency !== "BDT");
+              return (
+                <article key={plan.id} className="rounded-[28px] bg-white p-6 shadow-sm">
+                  <h2 className="text-2xl font-extrabold text-plum-dark">{plan.name}</h2>
+                  <p className="mt-2 text-sm text-plum-mid">{plan.description ?? "Subscription plan"}</p>
+                  <p className="mt-2 text-xs font-bold text-plum-mid">
+                    {plan.trial_days > 0 ? `${plan.trial_days}-day trial available for eligible workspaces` : "No free trial"}
+                  </p>
+                  <div className="mt-5 space-y-2">
+                    {bdt.map((price) => (
+                      <div key={price.id} className="rounded-xl bg-lilac p-3 text-plum-dark">
+                        <strong>BDT {(price.amount_minor / 100).toFixed(2)}</strong>
+                        <span className="ml-2 text-xs">/ {price.billing_interval}</span>
+                        {!price.gateway_eligible && (
+                          <div className="text-xs">Not currently eligible for SSLCOMMERZ checkout</div>
+                        )}
+                      </div>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-4 text-sm font-medium text-plum-mid">
-            Feature limits follow the plan entitlements in the product
-            documentation. The numbers above are illustrative placeholders;
-            the entitlements attached to a live plan in the billing portal are
-            what a subscription actually grants.
-          </p>
-        </div>
-      </section>
-
-      <section className="bg-lilac py-16">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <SectionHeading
-            eyebrow="Trial"
-            title="Start with a free trial"
-          />
-          <p className="mt-4 text-base leading-relaxed font-medium text-plum-mid">
-            {TRIAL_NOTE}
-          </p>
-          <p className="mt-3 text-base leading-relaxed font-medium text-plum-mid">
-            Subscriptions are one-off paid periods — there is no automatic
-            recurring charge. When a period ends, you choose whether to buy
-            a new one. Payments are made through SSLCOMMERZ and verified
-            server-side before access is granted.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <CtaButton href="/register">Create an account</CtaButton>
-            <CtaButton href="/app/billing/plans" variant="secondary">
-              View the live plan catalog
-            </CtaButton>
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-paper py-16">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <SectionHeading eyebrow="FAQ" title="Pricing questions" />
-          <div className="mt-8">
-            <FaqAccordion
-              items={[
-                {
-                  question: "How does the free trial work?",
-                  answer:
-                    "Every workspace gets one free trial. After the trial ends, pick a plan to keep posting — a workspace can only ever have one trial.",
-                },
-                {
-                  question: "How do I pay?",
-                  answer:
-                    "Through SSLCOMMERZ hosted checkout, in BDT, from the billing portal. The portal shows live prices from the API; the prices on this page are placeholders to be confirmed before launch.",
-                },
-                {
-                  question: "Will I be charged automatically every month?",
-                  answer:
-                    "No. Subscriptions are one-off paid periods with no automatic recurring charge. When your period ends, your subscription expires unless you choose to buy a new period.",
-                },
-                {
-                  question: "When does my subscription start?",
-                  answer:
-                    "Only after the payment is verified server-side by the API. A redirect back from the payment page is never proof of payment on its own.",
-                },
-              ]}
-            />
-          </div>
-        </div>
-      </section>
-    </>
+                    {other.map((price) => (
+                      <p key={price.id} className="text-xs text-plum-mid">
+                        {price.currency} {(price.amount_minor / 100).toFixed(2)} / {price.billing_interval}
+                        {" "}· Checkout availability varies
+                      </p>
+                    ))}
+                  </div>
+                  <ul className="mt-6 space-y-2 text-sm text-plum-mid">
+                    {featureLabels.map(([key, label]) => (
+                      <li key={key} className="flex justify-between gap-3 border-b border-purple/10 pb-2">
+                        <span>{label}</span>
+                        <strong className="text-right text-plum-dark">{allowance(plan, key)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href="/register" className="mt-6 block rounded-full bg-plum-dark px-5 py-3 text-center text-sm font-bold text-white">
+                    Get started
+                  </Link>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </div>
+    </main>
   );
 }

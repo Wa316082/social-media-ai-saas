@@ -27,12 +27,13 @@ import CreateWorkspaceForm from "@/components/CreateWorkspaceForm";
 import SubscriptionBlocker from "@/components/SubscriptionBlocker";
 
 /**
- * Campaigns (Module 11 Phase 1, docs §19): a subject + a fixed number
- * of posts to generate, approved by hand before publishing. The list
- * shows each campaign's status, progress ("X of Y posts") and creation
- * date; the form creates one in the order subject → how many posts →
- * social accounts. Automatic scheduling comes in Phase 2 — for now,
- * approve posts on the detail page and publish them yourself.
+ * Campaigns (Module 11 Phase 1 + Phase 2 auto-scheduling, docs §19):
+ * a subject + an optional number of posts (blank = unlimited until
+ * stopped) + an interval in hours, approved by hand or published
+ * automatically once started. The list shows each campaign's status,
+ * progress ("Post X of Y" / "Post X · unlimited") and, while active,
+ * when the next post is due; the form creates one in the order
+ * subject → how many posts → hours interval → social accounts.
  *
  * Everything comes from the API: the campaign list, the connected
  * accounts (same source as the composer). Nothing is invented — an
@@ -75,7 +76,41 @@ function statusLabel(status: Campaign["status"]): string {
       return "Awaiting approval";
     case "ready":
       return "Ready";
+    case "active":
+      return "Active";
+    case "completed":
+      return "Completed";
+    case "stopped":
+      return "Stopped";
   }
+}
+
+/**
+ * How long until the campaign's next scheduled post, from an ISO
+ * timestamp: "1h 20m", "45m", "2h", or "due now" when it is past.
+ * Returns null when the timestamp is missing or unparseable.
+ */
+function formatNextRunGap(nextRunAt: string | null): string | null {
+  if (!nextRunAt) return null;
+  const ms = new Date(nextRunAt).getTime() - Date.now();
+  if (Number.isNaN(ms)) return null;
+  if (ms <= 0) return "due now";
+  const hours = Math.floor(ms / 3_600_000);
+  const minutes = Math.round((ms % 3_600_000) / 60_000);
+  if (hours === 0) return `${minutes}m`;
+  if (minutes === 0) return `${hours}h`;
+  return `${hours}h ${minutes}m`;
+}
+
+/** Quick-pick intervals for the create form (hours between posts). */
+const INTERVAL_OPTIONS = [1, 2, 4, 6, 12];
+
+/**
+ * Rough posts per day for an interval, for the free-tier estimate:
+ * every 1h ≈ 24/day, every 2h ≈ 12/day, every 4h ≈ 6/day, and so on.
+ */
+function postsPerDay(intervalHours: number): number {
+  return Math.round(24 / intervalHours);
 }
 
 export default function CampaignsPage() {
@@ -104,11 +139,14 @@ export default function CampaignsPage() {
   const [subLoaded, setSubLoaded] = useState(false);
 
   // Create form state — in the exact order shown: subject, how many
-  // posts, social accounts. totalPosts stays a string so a blank field
-  // can be told apart from 0 and shown as a validation error.
+  // posts, hours interval, social accounts. totalPosts stays a string
+  // so a blank field means unlimited, and intervalHours stays a
+  // string so a custom value can be typed (both default: 10, 2h).
   const [subject, setSubject] = useState("");
   const [totalPosts, setTotalPosts] = useState("10");
   const [totalPostsError, setTotalPostsError] = useState<string | null>(null);
+  const [intervalHours, setIntervalHours] = useState("2");
+  const [intervalError, setIntervalError] = useState<string | null>(null);
   const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([]);
   const [creating, setCreating] = useState(false);
   const [armedDeleteId, setArmedDeleteId] = useState<number | null>(null);
@@ -219,17 +257,24 @@ export default function CampaignsPage() {
 
   async function createCampaign() {
     if (!selectedId) return;
-    // Blank = show a validation error, never silently unlimited.
-    if (totalPosts.trim() === "") {
-      setTotalPostsError("How many posts is required — enter 1 to 50.");
-      return;
-    }
-    const count = Number(totalPosts);
-    if (!Number.isInteger(count) || count < 1 || count > 50) {
-      setTotalPostsError("How many posts must be a whole number from 1 to 50.");
-      return;
+    // Blank = unlimited: the campaign runs until Stop is pressed.
+    let count: number | null = null;
+    if (totalPosts.trim() !== "") {
+      count = Number(totalPosts);
+      if (!Number.isInteger(count) || count < 1 || count > 50) {
+        setTotalPostsError(
+          "How many posts must be a whole number from 1 to 50 — or leave it blank to run until you press Stop.",
+        );
+        return;
+      }
     }
     setTotalPostsError(null);
+    const interval = Number(intervalHours);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 24) {
+      setIntervalError("Hours between posts must be a whole number from 1 to 24.");
+      return;
+    }
+    setIntervalError(null);
     if (selectedAccountIds.length === 0) {
       toast("error", "Pick at least one social account.");
       return;
@@ -241,12 +286,14 @@ export default function CampaignsPage() {
         {
           subject: subject.trim(),
           total_posts: count,
+          interval_hours: interval,
           social_account_ids: selectedAccountIds,
         },
       );
       toast("success", "Campaign created.");
       setSubject("");
       setTotalPosts("10");
+      setIntervalHours("2");
       setSelectedAccountIds([]);
       setCampaigns((prev) => [res.campaign, ...prev]);
     } catch (err) {
@@ -278,9 +325,10 @@ export default function CampaignsPage() {
           Campaigns
         </h1>
         <p className="mt-2 max-w-2xl text-sm font-bold text-plum-mid">
-          Give a subject, say how many posts to write, pick your accounts —
-          then approve each draft before it goes out
-          {selected ? ` for ${selected.name}` : ""}.
+          Give a subject, say how many posts to write (or leave it blank
+          to run until you press Stop), pick how often to post and your
+          accounts — then start auto-publishing, or approve each draft
+          by hand{selected ? ` for ${selected.name}` : ""}.
         </p>
       </header>
 
@@ -334,9 +382,100 @@ export default function CampaignsPage() {
                 }}
                 className={inputClass}
               />
+              <p className="mt-1.5 text-sm font-bold text-plum-mid">
+                Leave blank to run until you press Stop.
+              </p>
               {totalPostsError && (
                 <p role="alert" className="mt-1.5 text-sm font-bold text-red-700">
                   {totalPostsError}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="campaign-interval-hours"
+                className="text-sm font-bold text-plum-dark"
+              >
+                Hours between posts
+              </label>
+              <div
+                className="mt-2 flex flex-wrap gap-2"
+                role="group"
+                aria-label="Hours between posts"
+              >
+                {INTERVAL_OPTIONS.map((hours) => {
+                  const active = intervalHours === String(hours);
+                  return (
+                    <button
+                      key={hours}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setIntervalHours(String(hours));
+                        setIntervalError(null);
+                      }}
+                      className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+                        active
+                          ? "bg-plum-dark text-white shadow-sm"
+                          : "bg-mist text-plum-dark hover:bg-lilac"
+                      }`}
+                    >
+                      {hours}h
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <label
+                  htmlFor="campaign-interval-hours"
+                  className="shrink-0 text-sm font-bold text-plum-mid"
+                >
+                  Custom
+                </label>
+                <input
+                  id="campaign-interval-hours"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={24}
+                  value={intervalHours}
+                  onChange={(e) => {
+                    setIntervalHours(e.target.value);
+                    setIntervalError(null);
+                  }}
+                  className={`${inputClass} max-w-32`}
+                />
+                <span className="text-sm font-bold text-plum-mid">hours</span>
+              </div>
+              {(() => {
+                const interval = Number(intervalHours);
+                if (!Number.isInteger(interval) || interval < 1 || interval > 24) {
+                  return null;
+                }
+                const perDay = postsPerDay(interval);
+                return (
+                  <>
+                    <p className="mt-1.5 text-sm font-bold text-plum-mid">
+                      Every {interval}h ≈ {perDay} post{perDay === 1 ? "" : "s"}
+                      /day.
+                    </p>
+                    {interval === 1 && (
+                      <p
+                        role="alert"
+                        className="mt-1.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800"
+                      >
+                        Every hour is about 24 posts a day — more than the
+                        ~20/day Gemini free tier, so posts may fail once the
+                        daily limit is reached. Pick 2h or more to stay
+                        inside it.
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
+              {intervalError && (
+                <p role="alert" className="mt-1.5 text-sm font-bold text-red-700">
+                  {intervalError}
                 </p>
               )}
             </div>
@@ -380,8 +519,9 @@ export default function CampaignsPage() {
               )}
             </fieldset>
             <p className="text-sm font-bold text-plum-mid">
-              Automatic scheduling comes in Phase 2 — for now, approve posts
-              and publish them yourself.
+              After creating, open the campaign and press “Start auto” to
+              publish one fresh post every interval — or press “Generate
+              posts” and approve each draft by hand instead.
             </p>
             <button
               type="button"
@@ -444,8 +584,15 @@ export default function CampaignsPage() {
                   {campaign.subject}
                 </Link>
                 <span className="text-sm font-bold text-plum-mid">
-                  {campaign.generated_count} of {campaign.total_posts} posts
+                  {campaign.total_posts === null
+                    ? `Post ${campaign.published_count} · unlimited`
+                    : `Post ${campaign.published_count} of ${campaign.total_posts}`}
                 </span>
+                {campaign.next_run_at && (
+                  <span className="text-sm font-bold text-plum-mid">
+                    next post in {formatNextRunGap(campaign.next_run_at) ?? "—"}
+                  </span>
+                )}
                 <span className="text-sm font-bold text-plum-mid">
                   {formatDate(campaign.created_at)}
                 </span>
