@@ -15,8 +15,10 @@ export default function ContactForm() {
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
     if (name.trim().length < 2) next.name = "Please enter your name.";
@@ -26,10 +28,28 @@ export default function ContactForm() {
       next.message = "Please tell us a little more (at least 10 characters).";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    // contact form — email delivery to be connected: there is no confirmed
-    // business email and no delivery backend yet, so the form only shows
-    // a success state for now and does not send anything.
-    setSent(true);
+    setServerError(null);
+    setSending(true);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(), email: email.trim(),
+          topic, message: message.trim(), website: "",
+        }),
+      });
+      if (!res.ok) {
+        setServerError("We couldn't send your message. Please try again.");
+        return;
+      }
+      setSent(true);
+    } catch {
+      setServerError("Network error. Please try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   if (sent) {
@@ -40,8 +60,7 @@ export default function ContactForm() {
         </p>
         <p className="mt-2 text-sm leading-relaxed font-medium text-plum-mid">
           We will get back to you at {email.trim()} as soon as we can.
-          (Message delivery is still being connected, so please allow extra
-          time for a reply.)
+          Your message was saved successfully.
         </p>
       </div>
     );
@@ -109,11 +128,15 @@ export default function ContactForm() {
           </span>
         ) : null}
       </label>
+      {serverError ? (
+        <p role="alert" className="text-sm font-semibold text-red-700">{serverError}</p>
+      ) : null}
       <button
         type="submit"
+        disabled={sending}
         className="inline-flex min-h-11 items-center justify-center rounded-full bg-plum-dark px-7 py-3 text-sm font-bold text-white transition hover:bg-plum"
       >
-        Send message
+        {sending ? "Sending…" : "Send message"}
       </button>
     </form>
   );

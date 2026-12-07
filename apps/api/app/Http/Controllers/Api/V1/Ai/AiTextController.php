@@ -41,7 +41,7 @@ final class AiTextController extends Controller
             'length' => ['nullable', 'string', 'in:short,medium'],
         ]);
 
-        $this->usage->checkAiTextCredits($workspace);
+        // UsageReservationService enforces credits atomically inside AI generation.
 
         try {
             $result = $this->ai->generateText(

@@ -1,3 +1,4 @@
+import { isSafeWriteOrigin } from "@/lib/same-origin";
 import { NextRequest, NextResponse } from "next/server";
 import {
   API_BASE_URL,
@@ -20,6 +21,10 @@ interface LoginApiResponse {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSafeWriteOrigin(request)) {
+    return NextResponse.json({ message: "Forbidden origin." }, { status: 403 });
+  }
+
   let credentials: { email?: unknown; password?: unknown };
   try {
     credentials = (await request.json()) as {

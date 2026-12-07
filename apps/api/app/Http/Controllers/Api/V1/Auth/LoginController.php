@@ -30,7 +30,15 @@ class LoginController extends Controller
             return ApiResponse::error('Invalid credentials.', 401);
         }
 
-        $token = $user->createToken('customer-web')->plainTextToken;
+        if (! $user->hasVerifiedEmail()) {
+            return ApiResponse::error('Verify your email before signing in.', 403);
+        }
+
+        $token = $user->createToken(
+            'customer-web',
+            ['*'],
+            now()->addDays((int) config('socirova.customer_token_days', 7))
+        )->plainTextToken;
 
         return ApiResponse::success(
             [

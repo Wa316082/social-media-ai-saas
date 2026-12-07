@@ -85,16 +85,34 @@ final class GenerateCampaignPostsJob implements ShouldQueue
                 return;
             }
 
-            // AiProviderException (and the "not configured" validation
-            // error) deliberately escape this loop: the job fails and
+            // AiProviderException and the "not configured" validation
+            // error deliberately escape this loop: the job fails and
             // the queue retries it; the campaign stays `generating`.
-            $result = $ai->generateText(
-                $workspace,
-                $creator,
-                $campaign->subject." (post variation {$i} of {$total})",
-                'friendly',
-                'medium',
-            );
+            // A credit-exhaustion validation error from the atomic
+            // reservation inside generateText() is different: the
+            // pre-check above can no longer see the limit (counting
+            // moved into the reservation), so exhaustion surfaces here
+            // instead — stop with what was generated, as above.
+            try {
+                $result = $ai->generateText(
+                    $workspace,
+                    $creator,
+                    $campaign->subject." (post variation {$i} of {$total})",
+                    'friendly',
+                    'medium',
+                );
+            } catch (ValidationException $e) {
+                if (!self::isCreditError($e)) {
+                    throw $e;
+                }
+
+                $campaign->update([
+                    'status' => Campaign::STATUS_AWAITING_APPROVAL,
+                    'last_error' => self::firstMessage($e),
+                ]);
+
+                return;
+            }
 
             try {
                 $post = $posts->createPost(
@@ -136,5 +154,20 @@ final class GenerateCampaignPostsJob implements ShouldQueue
         }
 
         return 'Generation stopped: the plan limit was reached.';
+    }
+
+    /**
+     * True when the validation error is a credit/subscription error
+     * from the atomic reservation (field ai_text_credits, or workspace
+     * when the workspace has no current access). Anything else — e.g.
+     * "AI text generation is not configured" (field prompt) — is not
+     * a credit error and must keep bubbling so the queue retries.
+     */
+    private static function isCreditError(ValidationException $e): bool
+    {
+        $fields = array_keys($e->errors());
+
+        return in_array('ai_text_credits', $fields, true)
+            || in_array('workspace', $fields, true);
     }
 }

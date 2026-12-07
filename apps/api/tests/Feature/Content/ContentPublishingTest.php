@@ -689,13 +689,13 @@ class ContentPublishingTest extends TestCase
         $this->createSubscription($workspace);
         $account = $this->createAccount($workspace, $owner, 'linkedin');
 
-        $postId = $this->createPost($owner, $workspace, $account)->json('data.post.id');
-        $this->actingAs($owner)->postJson($this->postsUrl($workspace).'/'.$postId.'/publish-now')->assertOk();
-
-        $target = PostTarget::query()->where('post_id', $postId)->firstOrFail();
-        $this->assertSame('failed', $target->status);
-        $this->assertSame('Publishing to LinkedIn is not supported yet.', $target->error);
-        $this->assertNull($target->provider_post_id);
+        // Unsupported providers are blocked at creation time
+        // (Completion Pack 1): the post is never created, so there is
+        // no target to fail at publish time.
+        $res = $this->createPost($owner, $workspace, $account);
+        $res->assertStatus(422);
+        $this->assertStringContainsString('not available', json_encode($res->json('errors')));
+        $this->assertSame(0, Post::query()->count());
     }
 
     public function test_test_provider_publishes_end_to_end_with_fake_url(): void
@@ -824,12 +824,16 @@ class ContentPublishingTest extends TestCase
 
     public function test_scheduled_posts_entitlement_blocks_over_limit_and_without_subscription(): void
     {
-        // Limit of 1: first post ok, second 422.
+        // Limit of 1: first scheduled post ok, second 422. Drafts do
+        // NOT consume the quota (Completion Pack 1 counts posts in
+        // their intended scheduled month), so the quota is exercised
+        // with scheduled_at set.
         [$owner, $workspace] = $this->createWorkspace();
         $this->createSubscription($workspace, scheduledLimit: 1);
         $account = $this->createAccount($workspace, $owner, 'facebook');
-        $this->createPost($owner, $workspace, $account)->assertCreated();
-        $this->createPost($owner, $workspace, $account)->assertStatus(422);
+        $scheduledAt = now()->addDay()->toIso8601String();
+        $this->createPost($owner, $workspace, $account, ['scheduled_at' => $scheduledAt])->assertCreated();
+        $this->createPost($owner, $workspace, $account, ['scheduled_at' => $scheduledAt])->assertStatus(422);
 
         // No subscription at all → 422 with the subscription message
         // (in the errors payload — the top-level message is generic).
